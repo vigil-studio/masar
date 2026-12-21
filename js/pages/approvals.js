@@ -1,0 +1,71 @@
+import { ApiError } from '../api.js';
+import { h, icon } from '../dom.js';
+import { cur, dateTime, day, money, num, t, tl } from '../i18n.js';
+import { needsServer, shell, toast } from '../shell.js';
+export function approvalsPage(app, a) {
+    let kind = 'all';
+    let selected = Number(sessionStorage.getItem('masar-ap')) || a.expenses[0]?.id || null;
+    const isFuel = (e) => e.source === 'FUEL_PROVIDER';
+    const match = (e) => kind === 'all' || (kind === 'overrun' ? e.overrun : kind === 'nodoc' ? e.hasDocument === false : isFuel(e));
+    const total = a.expenses.reduce((s, e) => s + e.total, 0);
+    const list = h('div', { class: 'ap-list', role: 'listbox', 'aria-label': t('المصاريف المعلقة', 'Pending expenses') });
+    const detail = h('div', { class: 'ap-detail', 'aria-live': 'polite' });
+    const chips = h('div', { class: 'chips', role: 'group', 'aria-label': t('تصفية', 'Filter') });
+    function drawChips() {
+        const defs = [
+            ['all', t('الكل', 'All'), a.expenses.length],
+            ['overrun', t('فوق التقدير', 'Over estimate'), a.expenses.filter((e) => e.overrun).length],
+            ['nodoc', t('بلا مستند', 'No document'), a.expenses.filter((e) => e.hasDocument === false).length],
+            ['fuel', t('الوقود', 'Fuel'), a.expenses.filter(isFuel).length],
+        ];
+        chips.replaceChildren(...defs.filter(([k, , n]) => k === 'all' || n > 0).map(([k, l, n]) => h('button', { type: 'button', class: `chip ${k === 'overrun' ? 'warn' : ''}`, 'aria-pressed': kind === k ? 'true' : 'false', onclick: () => { kind = k; drawChips(); drawList(); } }, l, h('b', {}, String(n)))));
+    }
+    function drawList() {
+        const rows = a.expenses.filter(match);
+        if (!rows.find((e) => e.id === selected))
+            selected = rows[0]?.id ?? null;
+        list.replaceChildren(...(rows.length ? rows.map((e) => h('button', { type: 'button', role: 'option', class: `ap-item ${e.overrun ? 'overrun' : ''}`, 'aria-selected': e.id === selected ? 'true' : 'false',
+            onclick: () => { selected = e.id; sessionStorage.setItem('masar-ap', String(e.id)); drawList(); drawDetail(true); } }, h('div', { class: 'ap-l' }, h('b', {}, tl(e.category), e.vehicle ? h('span', { class: 'v-chip' }, e.vehicle) : null), h('small', {}, `${day(e.serviceStart)}${e.serviceEnd !== e.serviceStart ? ' – ' + day(e.serviceEnd) : ''}`)), h('div', { class: 'ap-r' }, h('b', {}, money(e.total)), e.overrun ? h('small', { class: 'warn-t' }, icon('TriangleAlert', { size: 13 }), t('فوق التقدير', 'Over estimate')) : e.hasDocument === false ? h('small', { class: 'muted' }, t('بلا مستند', 'No document')) : null)))
+            : [h('div', { class: 'empty' }, icon('CircleCheck'), h('p', {}, t('لا شيء هنا.', 'Nothing here.')))]));
+    }
+    function drawDetail(focus = false) {
+        const e = a.expenses.find((x) => x.id === selected);
+        if (!e) {
+            detail.replaceChildren(h('div', { class: 'empty' }, icon('ClipboardCheck'), h('p', {}, t('اختر مصروفًا لمراجعته.', 'Pick an expense to review.'))));
+            return;
+        }
+        const out = h('div');
+        const ack = e.overrun ? h('input', { type: 'checkbox', id: `ack-${e.id}` }) : null;
+        const note = h('textarea', { id: 'rej-note', rows: 2, placeholder: t('سبب الرفض (مطلوب للرفض)', 'Reason (required to reject)') });
+        const act = (decision) => async () => {
+            if (app.isDemo) {
+                toast(needsServer());
+                return;
+            }
+            try {
+                const r = await app.backend.decide(e.id, decision, note.value, ack?.checked);
+                toast(r.status === 'APPROVED' ? t('تم الاعتماد.', 'Approved.') : t('تم الرفض.', 'Rejected.'), 'ok');
+                setTimeout(app.rerender, 600);
+            }
+            catch (err) {
+                out.replaceChildren(h('p', { class: 'notice bad', role: 'alert' }, err instanceof ApiError ? tl(err) : t('حدث خطأ.', 'Something went wrong.')));
+            }
+        };
+        const diff = e.overrun && e.estimate != null ? e.total - e.estimate : null;
+        detail.replaceChildren(h('article', { class: 'ap-card enter' }, h('header', {}, h('h2', {}, tl(e.category)), h('p', { class: 'ap-desc', dir: 'auto' }, e.description)), h('div', { class: 'ap-amount' }, h('b', {}, money(e.total)), h('span', {}, cur()), h('small', {}, `${money(e.net)} + ${t('ضريبة', 'VAT')} ${e.vatRateBp != null ? (e.vatRateBp / 100) + '%' : ''} ${money(e.vat)}`)), diff != null ? h('div', { class: 'overrun-box' }, icon('TriangleAlert'), h('div', {}, h('b', {}, t('الفاتورة أعلى من تقدير الإصلاح المعتمد', 'Invoice is above the approved repair estimate')), h('p', {}, t('التقدير ', 'Estimate '), h('b', {}, money(e.estimate)), t(' · الفاتورة ', ' · Invoice '), h('b', {}, money(e.total)), t(' · الفرق ', ' · Difference '), h('b', { class: 'warn-t' }, '+' + money(diff), ' ', cur())))) : null, h('dl', { class: 'facts' }, h('dt', {}, t('السيارة', 'Vehicle')), h('dd', {}, e.vehicle ? h('a', { href: vehicleHref(app, e.vehicle) }, t(`السيارة ${e.vehicle}`, `Vehicle ${e.vehicle}`)) : t('مشترك موزّع', 'Shared, allocated')), h('dt', {}, t('فترة الخدمة', 'Service period')), h('dd', {}, `${day(e.serviceStart)}${e.serviceEnd !== e.serviceStart ? ' – ' + day(e.serviceEnd) : ''}`), h('dt', {}, t('المستند', 'Document')), h('dd', {}, e.hasDocument ? [icon('FileText', { size: 15 }), ' ', t('مرفق', 'Attached'), e.docDate ? ` · ${day(e.docDate)}` : ''] : h('span', { class: 'warn-t' }, t('بلا مستند', 'No document'), e.docException ? ` — ${e.docException}` : '')), h('dt', {}, t('المصدر', 'Source')), h('dd', {}, sourceLabel(e.source)), e.createdBy ? [h('dt', {}, t('سجّله', 'Recorded by')), h('dd', {}, h('bdi', {}, e.createdBy), e.createdAt ? h('span', { class: 'muted' }, ` · ${dateTime(e.createdAt)}`) : '')] : null), h('div', { class: 'decide' }, ack ? h('label', { class: 'check', for: `ack-${e.id}` }, ack, h('span', {}, t('أوافق صراحة على الفرق فوق التقدير', 'I explicitly approve the amount over the estimate'))) : null, h('div', { class: 'decide-row' }, h('button', { type: 'button', class: 'btn primary', 'aria-disabled': app.isDemo ? 'true' : undefined, onclick: act('approve') }, icon('Check'), t('اعتماد', 'Approve')), h('button', { type: 'button', class: 'btn danger', 'aria-disabled': app.isDemo ? 'true' : undefined, onclick: act('reject') }, icon('X'), t('رفض', 'Reject'))), h('label', { class: 'sr-only', for: 'rej-note' }, t('سبب الرفض', 'Rejection reason')), note, app.isDemo ? h('p', { class: 'demo-note' }, icon('Lock', { size: 14 }), t('للعرض فقط في هذه النسخة؛ القرار يحتاج النسخة المتصلة.', 'View only in this version; deciding needs the connected version.')) : null, out)));
+        if (focus && matchMedia('(max-width: 899px)').matches)
+            detail.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    }
+    drawChips();
+    drawList();
+    drawDetail();
+    const other = a.otherPending.estimates + a.otherPending.settlements;
+    return shell(app, '#/approvals', { title: t('الاعتمادات', 'Approvals'), sub: t(`${num(a.expenses.length)} مصروف معلّق · ${money(total)} ${cur()}`, `${num(a.expenses.length)} pending · ${money(total)} ${cur()}`) }, h('div', { class: 'ap' }, h('section', { class: 'panel ap-side', 'aria-labelledby': 'ap-t' }, h('div', { class: 'panel-head' }, h('h2', { id: 'ap-t' }, t('بانتظار قرارك', 'Awaiting your decision'))), chips, list, other ? h('p', { class: 'muted small pad-s' }, t(`وأيضًا ${a.otherPending.estimates} تقدير إصلاح و${a.otherPending.settlements} تسوية في المنصة الكاملة.`, `Also ${a.otherPending.estimates} repair estimates and ${a.otherPending.settlements} settlements in the full platform.`)) : null), detail));
+}
+function sourceLabel(s) {
+    return { MANUAL: t('إدخال يدوي', 'Manual entry'), CONTRACT: t('من العقد', 'From contract'), FUEL_PROVIDER: t('مزوّد الوقود (تجريبي)', 'Fuel provider (demo)'), ISSUE: t('من بلاغ', 'From an issue') }[s] ?? s;
+}
+function vehicleHref(app, code) {
+    const v = app.dash?.vehicles.find((x) => x.code === code);
+    return v ? `#/vehicles/${v.id}` : '#/vehicles';
+}

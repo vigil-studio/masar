@@ -31,6 +31,16 @@ export class DemoBackend {
         throw new ApiError(401, 'UNAUTHENTICATED', 'اختر دورًا للتجربة.', 'Pick a role to try.');
     }
     periods() { return this.snap?.periods ?? null; }
+    async ready() { await this.data(); }
+    /** معاينة شاشة الدخول: لوحة المالك لآخر فترة مكتملة في اللقطة (بيانات مصطنعة). */
+    async preview() {
+        const s = await this.data();
+        const per = s.periods[s.periods.length - 1];
+        const dash = s.roles.owner.dashboards[`${per.from}_${per.to}`] ?? null;
+        const best = dash?.vehicles.find((v) => v.cost?.perOrder != null) ?? null;
+        const car = best ? s.roles.owner.vehicles[`${best.id}_${per.from}_${per.to}`] ?? null : null;
+        return { dash, car };
+    }
     async loginDemo(role) { await this.data(); sessionStorage.setItem(DEMO_ROLE_KEY, role); }
     logout() { sessionStorage.removeItem(DEMO_ROLE_KEY); }
     hasSession() { return !!sessionStorage.getItem(DEMO_ROLE_KEY); }
@@ -82,6 +92,7 @@ export class HttpBackend {
         this.mode = 'api';
     }
     periods() { return null; }
+    async ready() { }
     async call(path, init = {}) {
         const h = new Headers(init.headers);
         const tok = sessionStorage.getItem(TOKEN_KEY);

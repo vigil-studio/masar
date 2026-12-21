@@ -1,0 +1,31 @@
+import { t } from './i18n.js';
+export function fleetState(op, c) {
+    if (op !== 'ACTIVE')
+        return 'stopped';
+    if (c?.status === 'ACTIVE' || c?.status === 'RETURN_REQUESTED')
+        return 'working';
+    if (c?.status === 'PENDING_PICKUP')
+        return 'reserved';
+    return 'available';
+}
+export const stateLabel = (s) => ({ working: t('تعمل', 'Working'), available: t('متاحة', 'Available'), reserved: t('بانتظار الاستلام', 'Awaiting pickup'), stopped: t('متوقفة', 'Stopped') })[s];
+export function detailLabel(op, c) {
+    if (op === 'IN_REPAIR')
+        return t('قيد الإصلاح', 'In repair');
+    if (op === 'STOPPED')
+        return t('متوقفة', 'Stopped');
+    if (op === 'OUT_OF_SERVICE')
+        return t('خارج الخدمة', 'Out of service');
+    if (c?.status === 'RETURN_REQUESTED')
+        return t('طلب تسليم', 'Return requested');
+    if (c?.status === 'PENDING_PICKUP')
+        return t('بانتظار الاستلام', 'Awaiting pickup');
+    if (c?.status === 'ACTIVE')
+        return t('مع مندوب', 'With driver');
+    return t('متاحة', 'Available');
+}
+export const ordersLabel = (s) => ({ OK: t('مكتمل', 'Complete'), NO_ORDERS: t('لا طلبات في الفترة', 'No orders in period'), NO_REPORT: t('لا يوجد تقرير طلبات', 'No orders report'), INCOMPLETE: t('بيانات الطلبات ناقصة', 'Orders data incomplete') }[s] ?? s);
+export const serviceLabel = (s) => ({ PERIODIC_MAINTENANCE: t('الصيانة الدورية', 'Periodic maintenance'), BREAKDOWN_REPAIR: t('إصلاح الأعطال', 'Breakdown repair'), TIRES: t('الإطارات', 'Tyres'), INSURANCE: t('التأمين', 'Insurance'), ROADSIDE: t('المساعدة على الطريق', 'Roadside assistance'), REPLACEMENT: t('سيارة بديلة', 'Replacement car'), OTHER: t('أخرى', 'Other') }[s] ?? s);
+export const issueType = (s) => ({ BREAKDOWN: t('عطل', 'Breakdown'), PERIODIC: t('صيانة دورية', 'Periodic service'), ACCIDENT: t('حادث', 'Accident'), TIRES: t('إطارات', 'Tyres'), DAMAGE: t('ضرر', 'Damage'), OTHER: t('أخرى', 'Other') }[s] ?? s);
+export const custodyLabel = (s) => ({ PENDING_PICKUP: t('بانتظار الاستلام', 'Awaiting pickup'), ACTIVE: t('بعهدة المندوب', 'With driver'), RETURN_REQUESTED: t('طلب تسليم', 'Return requested'), CLOSED: t('مُسلّمة', 'Returned'), CANCELLED: t('ملغاة', 'Cancelled') }[s] ?? s);
+export const basisLabel = (s) => ({ MONTHLY: t('شهريًا', 'per month'), DAILY: t('يوميًا', 'per day'), FIXED_PERIOD: t('للفترة', 'for the period') }[s] ?? '');
