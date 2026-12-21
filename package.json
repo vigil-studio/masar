@@ -1,0 +1,16 @@
+{
+  "name": "masar-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "مسار | MASAR by VIGIL — الواجهة العامة (عرض تجريبي أو متصلة بالخادم عبر API)",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/build.mjs",
+    "serve": "node scripts/serve.mjs",
+    "test": "node scripts/test.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "typescript": "^5.9.3"
+  }
+}
