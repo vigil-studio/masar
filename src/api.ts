@@ -27,12 +27,17 @@ export type VehicleView = {
   from: string; to: string;
   vehicle: { id: number; code: string; plate: string; make: string; model: string; year: number; ownership: string; opStatus: string };
   custody: Custody; odometer: { value: number; at: string } | null; cost: Cost | null;
+  contract?: { number: string; office: string; startDate: string; endDate: string; pricingBasis: string; rentAmount: number; kmLimit: number | null; kmLimitScope: string | null; startOdometer: number | null; active: boolean; services: { type: string; label: string | null; terms: string | null }[] } | null;
+  issues?: Issue[] | null;
+  custodyHistory?: { status: string; driver: string; driverCode: string | null; startAt: string | null; endAt: string | null; assignedAt: string }[];
 };
+export type Issue = { id: number; number: number; type: string; description: string; unusable?: boolean; vehicle?: string; stage: { ar: string; en: string; kind: string }; createdAt: string };
 export type Approvals = {
-  expenses: { id: number; category: { ar: string; en: string }; vehicle: string | null; description: string; source: string; serviceStart: string; serviceEnd: string; net: number; vat: number; total: number; overrun: boolean; estimate: number | null }[];
+  expenses: { id: number; category: { ar: string; en: string }; vehicle: string | null; description: string; source: string; serviceStart: string; serviceEnd: string; net: number; vat: number; total: number; overrun: boolean; estimate: number | null;
+    docDate?: string; hasDocument?: boolean; docException?: string | null; vatRateBp?: number; createdBy?: string | null; createdAt?: string }[];
   otherPending: { estimates: number; settlements: number };
 };
-export type DriverHome = { custody: { status: string; vehicle: { code: string; plate: string; make: string; model: string } } | null; odometer: { value: number; at: string } | null; openIssues: number };
+export type DriverHome = { custody: { status: string; vehicle: { code: string; plate: string; make: string; model: string } } | null; odometer: { value: number; at: string } | null; openIssues: number; issues?: Issue[] };
 export type Period = { from: string; to: string };
 
 export class ApiError extends Error {
@@ -42,6 +47,8 @@ export class ApiError extends Error {
 export interface Backend {
   mode: 'demo' | 'api';
   periods(): Period[] | null; // في العرض: الفترات المتاحة في اللقطة فقط
+  ready(): Promise<void>;
+  preview?(): Promise<{ dash: Dashboard | null; car: VehicleView | null }>;
   loginDemo?(role: 'owner' | 'ops' | 'driver'): Promise<void>;
   login?(phone: string, password: string): Promise<void>;
   logout(): void;
@@ -84,6 +91,16 @@ export class DemoBackend implements Backend {
     throw new ApiError(401, 'UNAUTHENTICATED', 'اختر دورًا للتجربة.', 'Pick a role to try.');
   }
   periods() { return this.snap?.periods ?? null; }
+  async ready() { await this.data(); }
+  /** معاينة شاشة الدخول: لوحة المالك لآخر فترة مكتملة في اللقطة (بيانات مصطنعة). */
+  async preview() {
+    const s = await this.data();
+    const per = s.periods[s.periods.length - 1];
+    const dash = s.roles.owner.dashboards[`${per.from}_${per.to}`] ?? null;
+    const best = dash?.vehicles.find((v) => v.cost?.perOrder != null) ?? null;
+    const car = best ? s.roles.owner.vehicles[`${best.id}_${per.from}_${per.to}`] ?? null : null;
+    return { dash, car };
+  }
   async loginDemo(role: 'owner' | 'ops' | 'driver') { await this.data(); sessionStorage.setItem(DEMO_ROLE_KEY, role); }
   logout() { sessionStorage.removeItem(DEMO_ROLE_KEY); }
   hasSession() { return !!sessionStorage.getItem(DEMO_ROLE_KEY); }
@@ -127,6 +144,7 @@ export class HttpBackend implements Backend {
   mode = 'api' as const;
   constructor(private base: string) {}
   periods() { return null; }
+  async ready() {}
   private async call<T>(path: string, init: RequestInit = {}): Promise<T> {
     const h = new Headers(init.headers);
     const tok = sessionStorage.getItem(TOKEN_KEY);

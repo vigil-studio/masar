@@ -5,11 +5,12 @@
   "description": "مسار | MASAR by VIGIL — الواجهة العامة (عرض تجريبي أو متصلة بالخادم عبر API)",
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/build.mjs",
+    "build": "node scripts/icons.mjs && tsc -p tsconfig.json && node scripts/build.mjs",
     "serve": "node scripts/serve.mjs",
     "test": "node scripts/test.mjs"
   },
   "devDependencies": {
+    "lucide": "^0.577.0",
     "playwright-core": "^1.66.1",
     "typescript": "^5.9.3"
   }

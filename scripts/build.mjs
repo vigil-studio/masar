@@ -15,7 +15,7 @@ cpSync('public', 'dist', { recursive: true });
 cpSync('.build/js', 'dist/js', { recursive: true });
 if (!api) cpSync('src/demo-data.json', 'dist/demo-data.json');
 const connect = api ? `'self' ${new URL(api).origin}` : `'self'`;
-const csp = `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src ${connect}; base-uri 'none'; form-action 'none'`;
+const csp = `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src ${connect}; base-uri 'none'; form-action 'none'`;
 const html = readFileSync('index.html', 'utf8').replace('%CSP%', csp);
 writeFileSync('dist/index.html', html);
 writeFileSync('dist/config.js', `window.MASAR_CONFIG = ${JSON.stringify({ apiBase: api })};\n`);
