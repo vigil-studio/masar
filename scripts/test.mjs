@@ -83,9 +83,9 @@ try {
     await p.goto(WEB + '/#/vehicles'); await p.locator('.vrow').first().waitFor();
     const rows = () => p.locator('.vrow:not(.vhead)');
     const all = await rows().count();
-    await p.locator('.f-search input').fill('Yaris');
+    await p.locator('.f-search input').fill('متوسطة');
     const ys = await rows().allInnerTexts();
-    assert(ys.length > 0 && ys.length < all && ys.every((x) => x.includes('Yaris')), 'search ' + ys.length);
+    assert(ys.length > 0 && ys.length < all && ys.every((x) => x.includes('متوسطة')), 'search ' + ys.length);
     await p.locator('.f-search input').fill('');
     await p.locator('.flt.st-stopped').click();
     const st = await rows().count();
@@ -106,7 +106,7 @@ try {
     assert((await p.locator('.drawer').innerText()).includes('الملف الكامل'), 'quick summary');
     await p.keyboard.press('Escape'); await sleep(300);
     await p.locator('.view-toggle button', { hasText: 'قائمة' }).click();
-    return `${all} cars; Yaris ${ys.length}; stopped ${st}; map ${all} pins; drawer ok`;
+    return `${all} cars; mid-size ${ys.length}; stopped ${st}; map ${all} pins; drawer ok`;
   });
   await step('demo owner: car 12 (Nov) via quick summary: header 1,200 / 400 = 3.00, tabs one at a time', async () => {
     await p.goto(WEB + '/#/dashboard');
@@ -138,7 +138,9 @@ try {
   await step('demo owner: contracts, issues and reports sections', async () => {
     await p.goto(WEB + '/#/contracts'); await p.locator('.row.ct:not(.rhead)').first().waitFor();
     const ct = await p.locator('.row.ct:not(.rhead)').count();
-    assert((await p.locator('.row.ct.soon .ct-term b').first().innerText()).includes('15 يوم'), 'days left must match the home alert');
+    const left = Number((await p.locator('.row.ct.soon .ct-term b').first().innerText()).replace(/\D/g, ''));
+    const alert = await p.evaluate(async () => (await (await fetch('./demo-data.json')).json()).roles.owner.dashboards['2026-11-01_2026-11-30'].alerts.find((a) => a.kind === 'CONTRACT_END').ar);
+    assert(left > 0 && alert.includes(`خلال ${left} يوم`), `days left ${left} must match the server alert: ${alert}`);
     await p.goto(WEB + '/#/issues'); await p.locator('.issue-list li').first().waitFor();
     const open = await p.locator('.issue-list li').count();
     await p.locator('.seg button', { hasText: 'الكل' }).click();
