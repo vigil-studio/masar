@@ -50,68 +50,112 @@ try {
     assert((await p.locator('input[type=password]').count()) === 0, 'password field in demo');
     assert((await p.getAttribute('html', 'dir')) === 'rtl', 'not rtl');
   });
-  await step('demo owner: sidebar navigation, fleet split and needs-action list', async () => {
+  await step('demo owner: home = 4 KPIs, one cost chart, top 3 tasks; section nav with counts', async () => {
     await p.getByRole('button', { name: /المالك/ }).click();
     await p.waitForURL(/#\/dashboard/);
-    assert(await p.locator('.side .nav-item[aria-current=page]').innerText() === 'لوحة الأسطول', 'active nav');
-    assert((await p.locator('.distr span').count()) >= 2, 'fleet split');
-    assert((await p.locator('.todo-list li').count()) >= 1, 'needs action');
+    assert(await p.locator('.bar-link[aria-current=page]').innerText() === 'الرئيسية', 'active nav');
+    const navs = await p.locator('.bar-link').allInnerTexts();
+    for (const n of ['الأسطول', 'العقود', 'البلاغات', 'المصاريف', 'التقارير']) assert(navs.some((x) => x.includes(n)), 'nav ' + n);
+    assert((await p.locator('.bar-link[href="#/expenses"] .count').innerText()) !== '', 'pending count');
+    assert((await p.locator('.kpi').count()) === 4, 'kpis');
+    assert((await p.locator('.cchart').count()) === 1 && (await p.locator('.cbar span').count()) >= 2, 'cost chart');
+    const tk = await p.locator('.tasks li').count();
+    assert(tk >= 1 && tk <= 3, 'tasks ' + tk);
+    assert((await p.locator('.vrow, .fmap, .vlist').count()) === 0, 'no fleet list or map on home');
     assert((await p.locator('.demo-tag').first().innerText()).includes('بيانات مصطنعة'), 'demo tag');
-    await p.locator('.side a[href="#/vehicles"]').click(); await p.waitForURL(/#\/vehicles$/);
-    await p.locator('.side .nav-item[aria-current=page][href="#/vehicles"]').waitFor();
+    await p.locator('.kpi.st-working').click(); await p.waitForURL(/#\/vehicles\?status=working/); await p.locator('.vrow:not(.vhead)').first().waitFor();
+    const st = await p.locator('.vrow:not(.vhead) .v-state').allInnerTexts();
+    assert(st.length > 0 && st.every((x) => !/متوقفة|متاحة|بانتظار/.test(x)), 'working filter ' + st.join('|'));
+    return `${tk} tasks; KPI opens ${st.length} working cars`;
   });
-  await step('demo owner: search, status filter and sort work on the vehicle list', async () => {
+  await step('demo owner fleet: search, filter, sort, list/map toggle, quick summary', async () => {
+    await p.goto(WEB + '/#/vehicles'); await p.locator('.vrow').first().waitFor();
     const rows = () => p.locator('.vrow:not(.vhead)');
     const all = await rows().count();
-    await p.locator('.field-search input').fill('Yaris');
+    await p.locator('.f-search input').fill('Yaris');
     const ys = await rows().allInnerTexts();
     assert(ys.length > 0 && ys.length < all && ys.every((x) => x.includes('Yaris')), 'search ' + ys.length);
-    await p.locator('.field-search input').fill('');
-    await p.locator('.chip.st-stopped').click();
-    const st = await rows().allInnerTexts();
-    assert(st.length > 0 && st.length < all, 'filter');
-    await p.locator('.chips button', { hasText: 'الكل' }).click();
+    await p.locator('.f-search input').fill('');
+    await p.locator('.flt.st-stopped').click();
+    const st = await rows().count();
+    assert(st > 0 && st < all, 'filter');
+    await p.locator('.filters button', { hasText: 'الكل' }).click();
     await p.locator('.sort select').selectOption('cost');
     const costs = (await p.locator('.vrow:not(.vhead) .v-cost b').allInnerTexts()).map((x) => Number(x.replace(/,/g, '')));
     assert(costs.every((c, i) => i === 0 || costs[i - 1] >= c), 'sort ' + costs.join(','));
     await p.locator('.sort select').selectOption('code');
-    return `${all} cars; Yaris ${ys.length}; stopped ${st.length}; sorted by cost`;
+    assert((await p.locator('.fmap').count()) === 0, 'map shown with list');
+    await p.locator('.view-toggle button', { hasText: 'خريطة' }).click();
+    await p.locator('.fmap').waitFor();
+    assert((await p.locator('.vlist').count()) === 0, 'list shown with map');
+    assert((await p.locator('.pin').count()) === all, 'pins');
+    assert((await p.locator('.fmap figcaption').innerText()).includes('ليس موقعًا حيًا'), 'demo map label');
+    await p.locator('.pin').first().click();
+    await p.locator('.drawer .q-num').waitFor();
+    assert((await p.locator('.drawer').innerText()).includes('الملف الكامل'), 'quick summary');
+    await p.keyboard.press('Escape'); await sleep(300);
+    await p.locator('.view-toggle button', { hasText: 'قائمة' }).click();
+    return `${all} cars; Yaris ${ys.length}; stopped ${st}; map ${all} pins; drawer ok`;
   });
-  await step('demo owner: car 12 in November = 1,200 / 400 = 3.00 SAR per order, contract and issues shown', async () => {
+  await step('demo owner: car 12 (Nov) via quick summary: header 1,200 / 400 = 3.00, tabs one at a time', async () => {
     await p.goto(WEB + '/#/dashboard');
-    await p.getByRole('button', { name: /نوفمبر/ }).click();
-    await p.locator('.vrow:has(.v-num:text-is("12")) a.v-id').click();
+    await p.getByRole('button', { name: /نوفمبر/ }).click(); await sleep(300);
+    await p.locator('.bar-link[href="#/vehicles"]').click();
+    await p.locator('.vrow:has(.v-num:text-is("12")) .v-id').click();
+    await p.locator('.drawer a', { hasText: 'الملف الكامل' }).click();
     await p.waitForURL(/#\/vehicles\/\d+/);
     const t = await p.getByTestId('per-order').innerText();
     assert(t.includes('3.00') && t.includes('1,200.00') && t.includes('400'), t);
-    const page_ = await p.locator('main').innerText();
-    assert(page_.includes('قبل أجور المناديب') && page_.includes('ضريبة'), 'notes');
-    assert(page_.includes('الخدمات المشمولة') && page_.includes('البلاغات') && page_.includes('سجل العهد'), 'sections');
-    assert(await p.locator('.car-side').count() === 1 && page_.includes('رسم توضيحي'), 'illustration label');
+    const head = await p.locator('.vh').innerText();
+    assert(head.includes('12') && head.includes('مندوب') && head.includes('قبل أجور المناديب'), 'header');
+    assert((await p.locator('[role=tabpanel]').count()) === 1, 'one panel');
+    let main = await p.locator('main').innerText();
+    assert(main.includes('رسم توضيحي') && !main.includes('الخدمات المشمولة') && !main.includes('سجل العهد'), 'overview only');
+    await p.getByRole('tab', { name: 'العقد' }).click();
+    main = await p.locator('main').innerText();
+    assert(main.includes('الخدمات المشمولة') && !main.includes('سجل العهد'), 'contract tab');
+    await p.getByRole('tab', { name: 'العهد' }).click();
+    assert((await p.locator('main').innerText()).includes('سجل العهد'), 'custody tab');
+    await p.getByRole('tab', { name: /البلاغات/ }).click();
+    await p.getByRole('tab', { name: /المصاريف/ }).click();
+    assert(p.url().includes('tab=expenses'), 'tab in url');
     assert(await overflow(p) <= 1, 'overflow');
     return t.replace(/\s+/g, ' ');
   });
-  await step('demo owner: approvals list + detail, overrun highlighted, actions view-only', async () => {
-    await p.goto(WEB + '/#/approvals');
+  await step('demo owner: contracts, issues and reports sections', async () => {
+    await p.goto(WEB + '/#/contracts'); await p.locator('.row.ct:not(.rhead)').first().waitFor();
+    const ct = await p.locator('.row.ct:not(.rhead)').count();
+    await p.goto(WEB + '/#/issues'); await p.locator('.issue-list li').first().waitFor();
+    const open = await p.locator('.issue-list li').count();
+    await p.locator('.seg button', { hasText: 'الكل' }).click();
+    const all = await p.locator('.issue-list li').count();
+    assert(all >= open, 'issues filter');
+    await p.goto(WEB + '/#/reports'); await p.locator('.rank li').first().waitFor();
+    return `${ct} contracts; ${open} open / ${all} issues; ${await p.locator('.rank li').count()} in report`;
+  });
+  await step('demo owner: expenses list + detail, overrun highlighted, actions view-only', async () => {
+    await p.goto(WEB + '/#/expenses');
     await p.locator('.ap-item').first().waitFor();
     const n = await p.locator('.ap-item').count();
     await p.locator('.ap-item.overrun').first().click();
     await p.locator('.overrun-box').waitFor();
-    await p.locator('.decide .btn.primary').click({ force: true }); // aria-disabled في العرض: الزر يشرح ولا يحفظ
+    await p.locator('.decide .btn.primary').click({ force: true });
     await p.locator('.toast').waitFor();
     assert((await p.locator('.toast').innerText()).includes('لم يُحفظ'), 'demo toast');
     assert(await p.locator('.ap-item').count() === n, 'list changed in demo');
+    await p.locator('.seg button', { hasText: 'حسب السيارة' }).click();
+    await p.locator('.row.ex').first().waitFor();
     return `${n} pending; overrun shown; decision not saved in demo`;
   });
-  await step('demo ops: no approvals, dashboard works (English, LTR)', async () => {
+  await step('demo ops: no pending approvals, expenses by vehicle only (English, LTR)', async () => {
     const o = await page(b, { lang: 'en' });
     await o.goto(WEB);
     await o.getByRole('button', { name: /Operations/ }).click();
     await o.waitForURL(/#\/dashboard/);
     assert((await o.getAttribute('html', 'dir')) === 'ltr', 'not ltr');
-    assert((await o.locator('a[href="#/approvals"]').count()) === 0, 'approvals link for ops');
-    await o.goto(WEB + '/#/approvals'); await sleep(500);
-    assert(o.url().endsWith('#/dashboard'), 'ops reached approvals: ' + o.url());
+    await o.goto(WEB + '/#/approvals'); await o.locator('.row.ex').first().waitFor();
+    assert((await o.locator('.ap-item').count()) === 0, 'ops sees pending approvals');
+    assert(!(await o.locator('main').innerText()).includes('Awaiting'), 'awaiting shown to ops');
   });
   await step('demo driver (mobile emulated): own car first, big actions, report form, no costs, no overflow', async () => {
     const d = await page(b, { mobile: true });
@@ -130,14 +174,19 @@ try {
     assert(d.url().endsWith('#/driver'), 'driver reached dashboard: ' + d.url());
     assert(await overflow(d) <= 1, 'overflow');
   });
-  await step('demo owner (mobile emulated, English): tab bar, cards, no horizontal overflow', async () => {
+  await step('demo owner (mobile emulated, English): tab bar + More sheet, bottom-sheet summary, no overflow', async () => {
     const m = await page(b, { mobile: true, lang: 'en' });
     await m.goto(WEB); await m.getByRole('button', { name: /Owner/ }).click(); await m.waitForURL(/#\/dashboard/);
     await m.locator('.tabbar').waitFor();
-    assert(!(await m.locator('.side').isVisible()), 'sidebar on mobile');
-    assert(await overflow(m) <= 1, 'dashboard overflow');
-    await m.locator('.tabbar a[href="#/approvals"]').click(); await m.locator('.ap-item').first().waitFor();
-    assert(await overflow(m) <= 1, 'approvals overflow');
+    assert(!(await m.locator('.bar-nav').isVisible()), 'top nav on mobile');
+    assert(await overflow(m) <= 1, 'home overflow');
+    await m.locator('.tabbar a[href="#/vehicles"]').click(); await m.locator('.vrow:not(.vhead)').first().waitFor();
+    assert(await overflow(m) <= 1, 'fleet overflow');
+    await m.locator('.vrow:not(.vhead) .v-id').first().click(); await m.locator('.drawer .q-num').waitFor();
+    await m.keyboard.press('Escape'); await sleep(300);
+    await m.locator('.tabbar .tab', { hasText: 'More' }).click();
+    await m.locator('.sheet a[href="#/expenses"]').click(); await m.locator('.ap-item').first().waitFor();
+    assert(await overflow(m) <= 1, 'expenses overflow');
   });
   await step('published build: no localhost / LAN address, CSP connect-src self only', async () => {
     const cfg = await (await fetch(WEB + '/config.js')).text();

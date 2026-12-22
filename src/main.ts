@@ -1,12 +1,14 @@
 import { ApiError, DemoBackend, HttpBackend, type Backend, type Period } from './api.js';
 import { h, icon } from './dom.js';
 import { applyLang, t, tl } from './i18n.js';
-import { approvalsPage } from './pages/approvals.js';
+import { expensesPage } from './pages/approvals.js';
 import { driverHomePage, driverIssuesPage, driverReportPage } from './pages/driver.js';
-import { dashboardPage, vehiclesPage } from './pages/fleet.js';
+import { fleetPage } from './pages/fleet.js';
+import { homePage, tasksPage } from './pages/home.js';
 import { loginPage } from './pages/login.js';
+import { contractsPage, issuesPage, reportsPage } from './pages/sections.js';
 import { vehiclePage } from './pages/vehicle.js';
-import { shell, type App } from './shell.js';
+import { can, shell, type App } from './shell.js';
 
 /* ---------- الإعداد: وضع العرض (لقطة بيانات مصطنعة) أو وضع API ---------- */
 declare global { interface Window { MASAR_CONFIG?: { apiBase?: string } } }
@@ -17,7 +19,8 @@ const root = document.getElementById('app')!;
 
 let app: App | null = null;
 let period: Period | null = null;
-let prevHash = '';
+let viewsKey = '';
+let prevPath = '';
 
 function go(hash: string) { if (location.hash === hash) void render(); else location.hash = hash; }
 window.addEventListener('hashchange', () => void render());
@@ -38,52 +41,66 @@ async function render() {
   applyLang();
   document.title = t('مسار | MASAR by VIGIL', 'MASAR by VIGIL');
   const hash = location.hash || '#/login';
+  const [path, qs] = hash.split('?');
   try {
-    if (hash === '#/login' || !backend.hasSession()) {
+    if (path === '#/login' || !backend.hasSession()) {
       if (backend.hasSession()) { const me = await backend.me(); return go(home(me.kind)); }
       app = null;
       root.replaceChildren(loginPage({ backend, isDemo, rerender: () => void render(), onIn: () => { app = null; go('#/dashboard'); } }));
-      if (hash !== '#/login') history.replaceState(null, '', '#/login');
+      if (path !== '#/login') history.replaceState(null, '', '#/login');
       return;
     }
     if (!app) {
       await backend.ready();
       const me = await backend.me();
-      app = { backend, isDemo, me, period, dash: null, approvalsCount: null, go, rerender: () => void render(),
+      viewsKey = '';
+      app = { backend, isDemo, me, period, dash: null, views: null, approvalsCount: null, query: new URLSearchParams(), go, rerender: () => void render(),
         setPeriod: (p) => { period = p; app!.period = p; void render(); },
-        logout: () => { backend.logout(); app = null; sessionStorage.removeItem('masar-q'); go('#/login'); } };
+        logout: () => { backend.logout(); app = null; go('#/login'); } };
     }
     const a = app;
+    a.query = new URLSearchParams(qs ?? '');
     const staff = a.me.kind !== 'DRIVER';
     if (!root.querySelector('.app')) root.replaceChildren(loading());
     else root.querySelector('.page')?.setAttribute('aria-busy', 'true');
 
     let view: HTMLElement;
-    const m = /^#\/vehicles\/(\d+)$/.exec(hash);
+    const m = /^#\/vehicles\/(\d+)$/.exec(path);
     if (staff) {
-      // اللوحة تُحمّل للتنبيهات وقائمة السيارات وعدّاد الاعتمادات (من الخادم حسب الصلاحية)
+      // اللوحة + ملفات السيارات للفترة (للعدّادات والعقود والبلاغات). الصلاحيات يطبّقها الخادم.
       const d = await backend.dashboard(period ?? undefined);
       period = { from: d.from, to: d.to }; a.period = period; a.dash = d;
+      const key = `${d.from}_${d.to}`;
+      if (viewsKey !== key) { a.views = await Promise.all(d.vehicles.map((v) => backend.vehicle(v.id, period!))); viewsKey = key; }
       if (a.me.kind === 'OWNER' && a.approvalsCount === null) a.approvalsCount = (await backend.approvals()).expenses.length;
-      if (hash === '#/dashboard') view = dashboardPage(a, d);
-      else if (hash === '#/vehicles') view = vehiclesPage(a, d);
-      else if (m) view = vehiclePage(a, await backend.vehicle(Number(m[1]), period));
-      else if (hash === '#/approvals' && a.me.kind === 'OWNER') { const ap = await backend.approvals(); a.approvalsCount = ap.expenses.length; view = approvalsPage(a, ap); }
+      if (path === '#/dashboard') view = homePage(a, d);
+      else if (path === '#/tasks') view = tasksPage(a, d);
+      else if (path === '#/vehicles' && can(a, 'vehicles.view')) view = fleetPage(a, d);
+      else if (m) view = vehiclePage(a, await backend.vehicle(Number(m[1]), period), a.me.kind === 'OWNER' ? await backend.approvals() : null);
+      else if (path === '#/contracts' && can(a, 'contracts.view')) view = contractsPage(a);
+      else if (path === '#/issues' && (can(a, 'issues.view') || can(a, 'issues.manage'))) view = issuesPage(a);
+      else if ((path === '#/expenses' || path === '#/approvals') && can(a, 'costs.view')) {
+        const ap = a.me.kind === 'OWNER' ? await backend.approvals() : null;
+        if (ap) a.approvalsCount = ap.expenses.length;
+        view = expensesPage(a, d, ap);
+      }
+      else if (path === '#/reports' && can(a, 'reports.view') && can(a, 'costs.view')) view = reportsPage(a, d);
       else return go('#/dashboard');
     } else {
       const d = await backend.driverHome();
-      if (hash === '#/driver') view = driverHomePage(a, d);
-      else if (hash === '#/driver/report') view = driverReportPage(a, d);
-      else if (hash === '#/driver/issues') view = driverIssuesPage(a, d);
+      if (path === '#/driver') view = driverHomePage(a, d);
+      else if (path === '#/driver/report') view = driverReportPage(a, d);
+      else if (path === '#/driver/issues') view = driverIssuesPage(a, d);
       else return go('#/driver');
     }
     if (my !== seq) return;
-    const samePage = prevHash === hash;
+    const samePage = prevPath === path;
+    if (!samePage) document.querySelectorAll('.drawer-wrap, .sheet-wrap').forEach((e) => e.remove());
     const y = scrollY;
     root.replaceChildren(view);
     if (!samePage) { view.querySelector('.page')?.classList.add('enter'); scrollTo(0, 0); document.getElementById('main')?.focus({ preventScroll: true }); }
     else scrollTo(0, y);
-    prevHash = hash;
+    prevPath = path;
   } catch (e) {
     if (my !== seq) return;
     if (e instanceof ApiError && e.status === 401) { backend.logout(); app = null; go('#/login'); return; }

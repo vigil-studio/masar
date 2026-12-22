@@ -1,14 +1,44 @@
-import { ApiError, type Approvals } from '../api.js';
+import { ApiError, type Approvals, type Dashboard } from '../api.js';
 import { h, icon } from '../dom.js';
 import { cur, dateTime, day, money, num, t, tl } from '../i18n.js';
 import { needsServer, shell, toast, type App } from '../shell.js';
+import { costChart, sumCosts } from './common.js';
 
 type E = Approvals['expenses'][number];
 type Kind = 'all' | 'overrun' | 'nodoc' | 'fuel';
 
-export function approvalsPage(app: App, a: Approvals) {
+/** المصاريف: «بانتظار الاعتماد» (للمالك، قائمة + تفاصيل) و«حسب السيارة». */
+export function expensesPage(app: App, d: Dashboard, a: Approvals | null) {
+  type Sub = 'pending' | 'vehicles';
+  let sub: Sub = a && app.query.get('v') !== 'vehicles' ? 'pending' : 'vehicles';
+  const box = h('div', { class: 'f-stage' });
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': t('العرض', 'View') });
+  const draw = () => {
+    seg.replaceChildren(...((a ? ['pending', 'vehicles'] : ['vehicles']) as Sub[]).map((k) => h('button', { type: 'button', 'aria-pressed': sub === k ? 'true' : 'false',
+      onclick: () => { sub = k; history.replaceState(null, '', k === 'pending' ? '#/expenses' : '#/expenses?v=vehicles'); draw(); } },
+      k === 'pending' ? [t('بانتظار الاعتماد', 'Awaiting approval'), h('b', {}, num(a!.expenses.length))] : t('حسب السيارة', 'By vehicle'))));
+    box.replaceChildren(sub === 'pending' && a ? pendingView(app, a) : byVehicle(d));
+    box.classList.remove('swap'); void box.offsetWidth; box.classList.add('swap');
+  };
+  draw();
+  return shell(app, '#/expenses', { title: t('المصاريف', 'Expenses'), period: true, head: seg }, box);
+}
+
+function byVehicle(d: Dashboard) {
+  const rows = d.vehicles.filter((v) => v.cost).sort((x, y) => y.cost!.net - x.cost!.net);
+  return h('div', { class: 'exp' },
+    d.totals ? h('section', { class: 'blk', 'aria-labelledby': 'ex-all' }, h('div', { class: 'blk-h' }, h('h2', { id: 'ex-all' }, t('الأسطول كله', 'Whole fleet'))), costChart(sumCosts(d), d.totals.net, d.totals.pending)) : null,
+    h('div', { class: 'rows' },
+      h('div', { class: 'row rhead ex', 'aria-hidden': 'true' }, h('span', {}, t('السيارة', 'Vehicle')), h('span', { class: 'r' }, t('الإيجار', 'Rent')), h('span', { class: 'r' }, t('الوقود', 'Fuel')), h('span', { class: 'r' }, t('الإصلاح', 'Repair')), h('span', { class: 'r' }, t('أخرى', 'Other')), h('span', { class: 'r' }, t('الصافي', 'Net'))),
+      rows.map((v) => { const c = v.cost!; return h('a', { class: 'row ex', href: `#/vehicles/${v.id}?tab=expenses` },
+        h('span', { class: 'r-main' }, h('b', {}, v.code), h('small', { dir: 'ltr' }, v.plate)),
+        ...[c.rent, c.fuel, c.repair, c.other].map((x, i) => h('span', { class: 'r', 'data-k': [t('الإيجار', 'Rent'), t('الوقود', 'Fuel'), t('الإصلاح', 'Repair'), t('أخرى', 'Other')][i] }, money(x))),
+        h('b', { class: 'r', 'data-k': t('الصافي', 'Net') }, money(c.net), c.pending.count ? h('small', { class: 'pend-s' }, t(` +${num(c.pending.count)} معلّق`, ` +${num(c.pending.count)} pending`)) : null)); })));
+}
+
+function pendingView(app: App, a: Approvals) {
   let kind: Kind = 'all';
-  let selected: number | null = Number(sessionStorage.getItem('masar-ap')) || a.expenses[0]?.id || null;
+  let selected: number | null = Number(app.query.get('e')) || Number(sessionStorage.getItem('masar-ap')) || a.expenses[0]?.id || null;
   const isFuel = (e: E) => e.source === 'FUEL_PROVIDER';
   const match = (e: E) => kind === 'all' || (kind === 'overrun' ? e.overrun : kind === 'nodoc' ? e.hasDocument === false : isFuel(e));
   const total = a.expenses.reduce((s, e) => s + e.total, 0);
@@ -31,7 +61,7 @@ export function approvalsPage(app: App, a: Approvals) {
     const rows = a.expenses.filter(match);
     if (!rows.find((e) => e.id === selected)) selected = rows[0]?.id ?? null;
     list.replaceChildren(...(rows.length ? rows.map((e) => h('button', { type: 'button', role: 'option', class: `ap-item ${e.overrun ? 'overrun' : ''}`, 'aria-selected': e.id === selected ? 'true' : 'false',
-      onclick: () => { selected = e.id; sessionStorage.setItem('masar-ap', String(e.id)); drawList(); drawDetail(true); } },
+      onclick: () => { selected = e.id; sessionStorage.setItem('masar-ap', String(e.id)); history.replaceState(null, '', `#/expenses?e=${e.id}`); drawList(); drawDetail(true); } },
       h('div', { class: 'ap-l' }, h('b', {}, tl(e.category), e.vehicle ? h('span', { class: 'v-chip' }, e.vehicle) : null), h('small', {}, `${day(e.serviceStart)}${e.serviceEnd !== e.serviceStart ? ' – ' + day(e.serviceEnd) : ''}`)),
       h('div', { class: 'ap-r' }, h('b', {}, money(e.total)), e.overrun ? h('small', { class: 'warn-t' }, icon('TriangleAlert', { size: 13 }), t('فوق التقدير', 'Over estimate')) : e.hasDocument === false ? h('small', { class: 'muted' }, t('بلا مستند', 'No document')) : null)))
       : [h('div', { class: 'empty' }, icon('CircleCheck'), h('p', {}, t('لا شيء هنا.', 'Nothing here.')))]));
@@ -79,13 +109,12 @@ export function approvalsPage(app: App, a: Approvals) {
   drawChips(); drawList(); drawDetail();
 
   const other = a.otherPending.estimates + a.otherPending.settlements;
-  return shell(app, '#/approvals', { title: t('الاعتمادات', 'Approvals'), sub: t(`${num(a.expenses.length)} مصروف معلّق · ${money(total)} ${cur()}`, `${num(a.expenses.length)} pending · ${money(total)} ${cur()}`) },
-    h('div', { class: 'ap' },
-      h('section', { class: 'panel ap-side', 'aria-labelledby': 'ap-t' },
-        h('div', { class: 'panel-head' }, h('h2', { id: 'ap-t' }, t('بانتظار قرارك', 'Awaiting your decision'))),
+  return h('div', { class: 'ap' },
+      h('section', { class: 'ap-side', 'aria-labelledby': 'ap-t' },
+        h('div', { class: 'blk-h' }, h('h2', { id: 'ap-t' }, t('بانتظار قرارك', 'Awaiting your decision')), h('span', { class: 'muted' }, `${money(total)} ${cur()}`)),
         chips, list,
         other ? h('p', { class: 'muted small pad-s' }, t(`وأيضًا ${a.otherPending.estimates} تقدير إصلاح و${a.otherPending.settlements} تسوية في المنصة الكاملة.`, `Also ${a.otherPending.estimates} repair estimates and ${a.otherPending.settlements} settlements in the full platform.`)) : null),
-      detail));
+      detail);
 }
 
 function sourceLabel(s: string) {

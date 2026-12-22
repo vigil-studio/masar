@@ -5,3 +5,4 @@ test-results
 .env
 .env.*
 .shots-live/
+.shots-v3/

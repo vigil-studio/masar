@@ -1,136 +1,150 @@
 import type { Dashboard } from '../api.js';
-import { h, icon } from '../dom.js';
-import { cars, cur, money, num, period as fmtPeriod, prose, sar, t, tl } from '../i18n.js';
+import { h, icon, svg } from '../dom.js';
+import { cars, cur, dateTime, day, money, num, t } from '../i18n.js';
 import { detailLabel, fleetState, ordersLabel, stateLabel, type FleetState } from '../labels.js';
-import { shell, type App } from '../shell.js';
+import { can, drawer, initials, shell, type App } from '../shell.js';
 
 type V = Dashboard['vehicles'][number];
 const STATES: FleetState[] = ['working', 'available', 'reserved', 'stopped'];
-
-/* ---------- قائمة السيارات: بحث + فلاتر حالة + فرز تعمل فعليًا ---------- */
 type Sort = 'code' | 'cost' | 'perOrder' | 'state';
-export function vehicleList(app: App, d: Dashboard, opts: { limit?: number; title?: boolean } = {}) {
-  let q = sessionStorage.getItem('masar-q') ?? '';
-  let filter: FleetState | 'all' = (sessionStorage.getItem('masar-f') as FleetState) || 'all';
-  let sort: Sort = (sessionStorage.getItem('masar-s') as Sort) || 'code';
-  const hasCost = !!d.totals;
-  const counts = Object.fromEntries(STATES.map((s) => [s, d.vehicles.filter((v) => fleetState(v.opStatus, v.custody) === s).length])) as Record<FleetState, number>;
+type View = 'list' | 'map';
 
-  const body = h('div', { class: `vlist ${hasCost ? '' : 'no-cost'}`, role: 'list' });
-  const info = h('p', { class: 'list-info', 'aria-live': 'polite' });
-  const searchInput = h('input', { type: 'search', value: q, placeholder: t('رقم، لوحة، موديل أو مندوب', 'Number, plate, model or driver'), 'aria-label': t('بحث في السيارات', 'Search vehicles'),
-    oninput: (e: Event) => { q = (e.target as HTMLInputElement).value; sessionStorage.setItem('masar-q', q); draw(); } }) as HTMLInputElement;
-  const chips = h('div', { class: 'chips', role: 'group', 'aria-label': t('تصفية حسب الحالة', 'Filter by status') });
-  const drawChips = () => chips.replaceChildren(
-    ...(['all', ...STATES] as const).map((s) => h('button', { type: 'button', class: `chip ${s !== 'all' ? 'st-' + s : ''}`, 'aria-pressed': filter === s ? 'true' : 'false',
-      onclick: () => { filter = s; sessionStorage.setItem('masar-f', s); drawChips(); draw(); } },
-      s !== 'all' ? h('i', { class: 'dot', 'aria-hidden': 'true' }) : null, s === 'all' ? t('الكل', 'All') : stateLabel(s), h('b', {}, String(s === 'all' ? d.vehicles.length : counts[s])))));
-  const sortSel = h('select', { 'aria-label': t('ترتيب', 'Sort'), onchange: (e: Event) => { sort = (e.target as HTMLSelectElement).value as Sort; sessionStorage.setItem('masar-s', sort); draw(); } },
+/** يحدّث معاملات الرابط دون إعادة رسم الصفحة (للمشاركة والرجوع) */
+function setQuery(app: App, patch: Record<string, string | null>) {
+  for (const [k, v] of Object.entries(patch)) { if (v === null || v === '' || v === 'all' && k === 'status') app.query.delete(k); else app.query.set(k, v); }
+  const qs = app.query.toString();
+  history.replaceState(null, '', `#/vehicles${qs ? '?' + qs : ''}`);
+}
+
+/* ---------- الأسطول: بحث + فلاتر + فرز، والتبديل بين قائمة وخريطة ---------- */
+export function fleetPage(app: App, d: Dashboard) {
+  const qp = app.query;
+  let q = qp.get('q') ?? '';
+  let filter = (STATES as string[]).includes(qp.get('status') ?? '') ? (qp.get('status') as FleetState) : 'all';
+  const hasCost = !!d.totals;
+  let sort: Sort = (['code', 'cost', 'perOrder', 'state'] as Sort[]).includes(qp.get('sort') as Sort) ? (qp.get('sort') as Sort) : 'code';
+  if (!hasCost && (sort === 'cost' || sort === 'perOrder')) sort = 'code';
+  let view: View = qp.get('view') === 'map' && can(app, 'map.view') ? 'map' : 'list';
+  const count = (s: FleetState) => d.vehicles.filter((v) => fleetState(v.opStatus, v.custody) === s).length;
+
+  const stage = h('div', { class: 'f-stage' });
+  const info = h('p', { class: 'f-info', 'aria-live': 'polite' });
+  const search = h('input', { type: 'search', value: q, placeholder: t('رقم، لوحة، موديل أو مندوب', 'Number, plate, model or driver'), 'aria-label': t('بحث في السيارات', 'Search vehicles'),
+    oninput: (e: Event) => { q = (e.target as HTMLInputElement).value; setQuery(app, { q: q.trim() || null }); draw(); } }) as HTMLInputElement;
+  const filters = h('div', { class: 'filters', role: 'group', 'aria-label': t('تصفية حسب الحالة', 'Filter by status') });
+  const drawFilters = () => filters.replaceChildren(...(['all', ...STATES] as const).map((s) =>
+    h('button', { type: 'button', class: `flt ${s !== 'all' ? 'st-' + s : ''}`, 'aria-pressed': filter === s ? 'true' : 'false',
+      onclick: () => { filter = s; setQuery(app, { status: s }); drawFilters(); draw(); } },
+      s !== 'all' ? h('i', { class: 'dot', 'aria-hidden': 'true' }) : null, s === 'all' ? t('الكل', 'All') : stateLabel(s), h('b', {}, num(s === 'all' ? d.vehicles.length : count(s))))));
+  const sortSel = h('select', { 'aria-label': t('ترتيب', 'Sort'), onchange: (e: Event) => { sort = (e.target as HTMLSelectElement).value as Sort; setQuery(app, { sort: sort === 'code' ? null : sort }); draw(); } },
     ...([['code', t('رقم السيارة', 'Car number')], ['state', t('الحالة', 'Status')], ...(hasCost ? [['cost', t('الأعلى تكلفة', 'Highest cost')], ['perOrder', t('الأعلى لكل طلب', 'Highest per order')]] : [])] as [Sort, string][])
       .map(([v, l]) => h('option', { value: v, selected: sort === v }, l))) as HTMLSelectElement;
-  if (!hasCost && (sort === 'cost' || sort === 'perOrder')) sort = 'code';
+  const toggle = can(app, 'map.view') ? h('div', { class: 'seg view-toggle', role: 'group', 'aria-label': t('طريقة العرض', 'View') }) : null;
+  const drawToggle = () => toggle?.replaceChildren(...(['list', 'map'] as View[]).map((v) =>
+    h('button', { type: 'button', 'aria-pressed': view === v ? 'true' : 'false', onclick: () => { view = v; setQuery(app, { view: v === 'map' ? 'map' : null }); drawToggle(); draw(); } },
+      icon(v === 'list' ? 'List' : 'Map', { size: 16 }), v === 'list' ? t('قائمة', 'List') : t('خريطة', 'Map'))));
 
   const rank: Record<FleetState, number> = { stopped: 0, reserved: 1, working: 2, available: 3 };
-  function draw() {
+  function rows() {
     const needle = q.trim().toLowerCase();
-    let rows = d.vehicles.filter((v) => (filter === 'all' || fleetState(v.opStatus, v.custody) === filter) &&
-      (!needle || [v.code, v.plate, v.make, v.model, v.custody?.driver ?? '', v.custody?.driverCode ?? ''].join(' ').toLowerCase().includes(needle)));
-    rows = rows.sort((a, b) => sort === 'cost' ? (b.cost?.net ?? 0) - (a.cost?.net ?? 0)
-      : sort === 'perOrder' ? (b.cost?.perOrder ?? -1) - (a.cost?.perOrder ?? -1)
-      : sort === 'state' ? rank[fleetState(a.opStatus, a.custody)] - rank[fleetState(b.opStatus, b.custody)] || Number(a.code) - Number(b.code)
-      : Number(a.code) - Number(b.code) || a.code.localeCompare(b.code));
-    const shown = opts.limit ? rows.slice(0, opts.limit) : rows;
-    info.textContent = shown.length === d.vehicles.length ? cars(d.vehicles.length) : t(`${num(shown.length)} من ${cars(d.vehicles.length)}`, `${num(shown.length)} of ${cars(d.vehicles.length)}`);
-    body.replaceChildren(
-      h('div', { class: 'vrow vhead', 'aria-hidden': 'true' },
-        h('span', {}, t('السيارة', 'Vehicle')), h('span', {}, t('الحالة', 'Status')), h('span', {}, t('المندوب', 'Driver')),
-        hasCost ? h('span', {}, t('تكلفة الفترة', 'Period cost')) : null, hasCost ? h('span', {}, t('لكل طلب', 'Per order')) : null, h('span', {})),
-      ...(shown.length ? shown.map((v) => row(v, hasCost)) : [h('div', { class: 'empty' }, icon('Search'), h('p', {}, t('لا سيارات تطابق البحث أو الفلتر.', 'No vehicles match this search or filter.')),
-        h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { q = ''; filter = 'all'; searchInput.value = ''; sessionStorage.removeItem('masar-q'); sessionStorage.setItem('masar-f', 'all'); drawChips(); draw(); } }, t('مسح الفلاتر', 'Clear filters')))]));
-    body.classList.remove('swap'); void body.offsetWidth; body.classList.add('swap');
+    return d.vehicles.filter((v) => (filter === 'all' || fleetState(v.opStatus, v.custody) === filter) &&
+      (!needle || [v.code, v.plate, v.make, v.model, v.custody?.driver ?? '', v.custody?.driverCode ?? ''].join(' ').toLowerCase().includes(needle)))
+      .sort((a, b) => sort === 'cost' ? (b.cost?.net ?? 0) - (a.cost?.net ?? 0)
+        : sort === 'perOrder' ? (b.cost?.perOrder ?? -1) - (a.cost?.perOrder ?? -1)
+        : sort === 'state' ? rank[fleetState(a.opStatus, a.custody)] - rank[fleetState(b.opStatus, b.custody)] || Number(a.code) - Number(b.code)
+        : Number(a.code) - Number(b.code) || a.code.localeCompare(b.code));
   }
-  drawChips(); draw();
-  return h('section', { class: 'panel list-panel', 'aria-labelledby': 'vl-title' },
-    h('div', { class: 'panel-head' },
-      h('h2', { id: 'vl-title' }, t('السيارات', 'Vehicles')), info,
-      opts.limit && d.vehicles.length > opts.limit ? h('a', { href: '#/vehicles', class: 'link-more' }, t('كل السيارات', 'All vehicles'), icon('ChevronRight', { cls: 'flip', size: 16 })) : null),
-    h('div', { class: 'toolbar' }, h('label', { class: 'field-search' }, icon('Search'), searchInput), chips, h('label', { class: 'sort' }, icon('ArrowUpDown'), sortSel)),
-    body);
+  const open = (v: V) => { setQuery(app, { car: String(v.id) }); quick(app, v, () => setQuery(app, { car: null })); };
+  function draw() {
+    const rs = rows();
+    info.textContent = rs.length === d.vehicles.length ? cars(d.vehicles.length) : t(`${num(rs.length)} من ${cars(d.vehicles.length)}`, `${num(rs.length)} of ${cars(d.vehicles.length)}`);
+    const clear = h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { q = ''; filter = 'all'; search.value = ''; setQuery(app, { q: null, status: null }); drawFilters(); draw(); } }, t('مسح الفلاتر', 'Clear filters'));
+    stage.replaceChildren(view === 'map' ? fleetMap(rs, open, clear) : list(rs, hasCost, open, clear));
+    stage.classList.remove('swap'); void stage.offsetWidth; stage.classList.add('swap');
+  }
+  drawFilters(); drawToggle(); draw();
+  const pre = Number(qp.get('car'));
+  const preV = pre ? d.vehicles.find((v) => v.id === pre) : null;
+  if (preV) queueMicrotask(() => quick(app, preV, () => setQuery(app, { car: null })));
+
+  return shell(app, '#/vehicles', { title: t('الأسطول', 'Fleet'), period: true, head: toggle },
+    h('div', { class: 'f-tools' }, h('label', { class: 'f-search' }, icon('Search'), search), filters, h('label', { class: 'sort' }, icon('ArrowUpDown', { size: 16 }), sortSel)),
+    info, stage);
 }
 
-function row(v: V, hasCost: boolean) {
+function list(rs: V[], hasCost: boolean, open: (v: V) => void, clear: HTMLElement) {
+  if (!rs.length) return h('div', { class: 'empty' }, icon('Search'), h('p', {}, t('لا سيارات تطابق البحث أو الفلتر.', 'No vehicles match this search or filter.')), clear);
+  return h('div', { class: `vlist ${hasCost ? '' : 'no-cost'}`, role: 'list' },
+    h('div', { class: 'vrow vhead', 'aria-hidden': 'true' },
+      h('span', {}, t('السيارة', 'Vehicle')), h('span', {}, t('الحالة', 'Status')), h('span', {}, t('المندوب', 'Driver')),
+      hasCost ? h('span', { class: 'r' }, t('تكلفة الفترة', 'Period cost')) : null, hasCost ? h('span', { class: 'r' }, t('لكل طلب', 'Per order')) : null),
+    rs.map((v) => {
+      const st = fleetState(v.opStatus, v.custody); const c = v.cost;
+      return h('div', { class: `vrow st-${st}`, role: 'listitem' },
+        h('button', { type: 'button', class: 'v-id', onclick: () => open(v), 'aria-label': t(`ملخص السيارة ${v.code}`, `Summary of vehicle ${v.code}`) },
+          h('span', { class: 'v-num' }, v.code), h('span', { class: 'v-meta' }, h('b', { dir: 'ltr' }, v.plate), h('small', {}, `${v.make} ${v.model}`))),
+        h('span', { class: 'v-state' }, h('i', { class: 'dot', 'aria-hidden': 'true' }), detailLabel(v.opStatus, v.custody)),
+        h('span', { class: 'v-driver' }, v.custody ? [h('b', {}, v.custody.driver), h('small', { dir: 'ltr' }, v.custody.driverCode ?? '')] : h('span', { class: 'none' }, t('بلا مندوب', 'Unassigned'))),
+        hasCost ? h('span', { class: 'v-cost r' }, c ? [h('b', {}, money(c.net)), h('small', {}, ` ${cur()}`)] : '—') : null,
+        hasCost ? h('span', { class: 'v-po r' }, c && c.perOrder !== null ? [h('b', {}, money(c.perOrder)), h('small', {}, t(`${num(c.orders.matched)} طلب`, `${num(c.orders.matched)} orders`))] : h('small', { class: 'reason' }, c ? ordersLabel(c.orders.status) : '—')) : null);
+    }));
+}
+
+/* ---------- الخريطة: مخطط توضيحي بمواقع تجريبية (نفس معادلة الخادم demoPosition)، بلا خرائط خارجية ---------- */
+export function demoPosition(id: number, now = new Date()) {
+  const tt = Math.floor(now.getTime() / 600_000);
+  const a = (id * 1.7 + tt * 0.05) % (2 * Math.PI);
+  const r = 0.03 + ((id * 37) % 9) * 0.008;
+  return { lat: 24.7136 + Math.sin(a) * r, lng: 46.6753 + Math.cos(a) * r * 1.2, at: new Date(tt * 600_000) };
+}
+function fleetMap(rs: V[], open: (v: V) => void, clear: HTMLElement) {
+  const W = 1000, H = 560;
+  const px = (lng: number) => 500 + ((lng - 46.6753) / 0.13) * 460;
+  const py = (lat: number) => 280 - ((lat - 24.7136) / 0.105) * 250;
+  const base = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'map-base', 'aria-hidden': 'true', preserveAspectRatio: 'xMidYMid slice' },
+    ...[90, 170, 250].map((r, i) => svg('ellipse', { cx: 500, cy: 280, rx: r * 1.75, ry: r, fill: 'none', stroke: 'var(--map-road)', 'stroke-width': i === 1 ? 9 : 6 })),
+    svg('path', { d: 'M40 300 C 300 270, 700 300, 960 250', fill: 'none', stroke: 'var(--map-road)', 'stroke-width': 10 }),
+    svg('path', { d: 'M470 20 C 500 200, 480 380, 530 540', fill: 'none', stroke: 'var(--map-road)', 'stroke-width': 10 }),
+    svg('path', { d: 'M120 60 L 880 500 M 160 520 L 840 80', fill: 'none', stroke: 'var(--map-road-2)', 'stroke-width': 4 }),
+    svg('circle', { cx: 500, cy: 280, r: 5, fill: 'var(--ink)' }));
+  const pins = rs.map((v) => {
+    const p = demoPosition(v.id); const st = fleetState(v.opStatus, v.custody);
+    return h('button', { type: 'button', class: `pin st-${st}`, style: `left:${(px(p.lng) / W) * 100}%;top:${(py(p.lat) / H) * 100}%`, onclick: () => open(v),
+      'aria-label': t(`السيارة ${v.code}، ${detailLabel(v.opStatus, v.custody)}`, `Vehicle ${v.code}, ${detailLabel(v.opStatus, v.custody)}`) },
+      h('i', { class: 'dot', 'aria-hidden': 'true' }), h('b', {}, v.code));
+  });
+  return h('figure', { class: 'fmap' },
+    h('div', { class: 'map-canvas' }, base, pins),
+    h('figcaption', {}, h('b', {}, t('تتبّع تجريبي — ليس موقعًا حيًا', 'Demo tracking — not a live location')), ' · ', t('مخطط توضيحي', 'Schematic'), ' · ',
+      t('آخر تحديث ', 'Updated '), dateTime(demoPosition(1).at.toISOString())),
+    rs.length ? null : h('div', { class: 'map-empty' }, h('p', {}, t('لا سيارات تطابق الفلتر.', 'No vehicles match the filter.')), clear));
+}
+
+/* ---------- الملخص السريع: يفتح من القائمة أو الخريطة، ومنه الملف الكامل ---------- */
+function quick(app: App, v: V, onClose: () => void) {
   const st = fleetState(v.opStatus, v.custody);
-  const href = `#/vehicles/${v.id}`;
+  const full = app.views?.find((x) => x.vehicle.id === v.id) ?? null;
   const c = v.cost;
-  return h('div', { class: `vrow st-${st}`, role: 'listitem' },
-    h('a', { class: 'v-id', href, 'aria-label': t(`فتح السيارة ${v.code}`, `Open vehicle ${v.code}`) },
-      h('span', { class: 'v-num' }, v.code),
-      h('span', { class: 'v-meta' }, h('b', { dir: 'ltr' }, v.plate), h('small', {}, `${v.make} ${v.model}`))),
-    h('span', { class: 'v-state' }, h('i', { class: 'dot', 'aria-hidden': 'true' }), detailLabel(v.opStatus, v.custody)),
-    h('span', { class: 'v-driver' }, v.custody ? [h('b', {}, v.custody.driver), h('small', { dir: 'ltr' }, v.custody.driverCode ?? '')] : h('span', { class: 'none' }, t('بلا مندوب', 'Unassigned'))),
-    hasCost ? h('span', { class: 'v-cost' }, c ? [h('b', {}, money(c.net)), ' ', h('small', {}, cur())] : '—') : null,
-    hasCost ? h('span', { class: 'v-po' }, c && c.perOrder !== null ? [h('b', {}, money(c.perOrder)), h('small', {}, t(`${num(c.orders.matched)} طلب`, `${num(c.orders.matched)} orders`))] : h('small', { class: 'reason' }, c ? ordersLabel(c.orders.status) : '—')) : null,
-    h('a', { class: 'v-open', href, tabindex: '-1', 'aria-hidden': 'true' }, h('span', {}, t('فتح', 'Open')), icon('ChevronRight', { cls: 'flip', size: 16 })));
-}
-
-/* ---------- لوحة المالك/التشغيل ---------- */
-export function dashboardPage(app: App, d: Dashboard) {
-  const counts = Object.fromEntries(STATES.map((s) => [s, d.vehicles.filter((v) => fleetState(v.opStatus, v.custody) === s)])) as Record<FleetState, V[]>;
-  const total = d.vehicles.length;
-
-  // الأسطول: شريط اللوحات (كل سيارة خلية) + توزيع
-  const fleet = h('section', { class: 'panel fleet', 'aria-labelledby': 'f-title' },
-    h('div', { class: 'panel-head' }, h('h2', { id: 'f-title' }, t('الأسطول الآن', 'Fleet right now'))),
-    h('div', { class: 'fleet-figure' },
-      h('b', { class: 'big' }, num(counts.working.length)), h('span', { class: 'of' }, t(`من ${cars(total)} تعمل الآن`, `of ${cars(total)} working now`))),
-    h('div', { class: 'distr', role: 'img', 'aria-label': STATES.map((s) => `${stateLabel(s)} ${counts[s].length}`).join('، ') },
-      STATES.filter((s) => counts[s].length).map((s) => h('span', { class: `seg-${s}`, style: `flex:${counts[s].length}` }))),
-    h('ul', { class: 'legend' }, STATES.map((s) => h('li', { class: `st-${s}` }, h('i', { class: 'dot' }), stateLabel(s), h('b', {}, num(counts[s].length))))),
-    h('div', { class: 'plates', 'aria-label': t('كل السيارات حسب الحالة', 'All cars by status') },
-      d.vehicles.map((v) => { const s = fleetState(v.opStatus, v.custody); return h('a', { href: `#/vehicles/${v.id}`, class: `plate st-${s}`, title: `${v.code} · ${detailLabel(v.opStatus, v.custody)}` }, h('b', {}, v.code), h('i', { class: 'dot' })); })));
-
-  // المال
-  const money_ = d.totals ? moneyBlock(app, d) : null;
-
-  // يحتاج إجراء: مرتب بالأهمية
-  const acts: { sev: 'high' | 'mid'; text: string; href: string; icon: 'ClipboardCheck' | 'TriangleAlert' | 'CarFront' | 'Gauge' | 'FileText' }[] = [];
-  if (app.me.kind === 'OWNER' && d.totals?.pending.count) acts.push({ sev: 'high', icon: 'ClipboardCheck', href: '#/approvals', text: t(`${d.totals.pending.count} مصروف بانتظار اعتمادك`, `${d.totals.pending.count} expenses awaiting your approval`) });
-  for (const a of [...d.alerts].sort((x, y) => (x.severity === 'high' ? 0 : 1) - (y.severity === 'high' ? 0 : 1)))
-    acts.push({ sev: a.severity, href: a.vehicleId ? `#/vehicles/${a.vehicleId}` : '#/dashboard', text: prose(tl(a)), icon: a.kind === 'UNUSABLE' ? 'TriangleAlert' : a.kind === 'CONTRACT_END' ? 'FileText' : a.kind === 'ODOMETER_STALE' ? 'Gauge' : 'CarFront' });
-  const action = h('section', { class: 'panel todo', 'aria-labelledby': 'a-title' },
-    h('div', { class: 'panel-head' }, h('h2', { id: 'a-title' }, t('يحتاج إجراء', 'Needs action')), h('span', { class: 'count-pill' }, num(acts.length))),
-    acts.length ? h('ol', { class: 'todo-list' }, acts.slice(0, 6).map((a) => h('li', { class: a.sev }, h('a', { href: a.href }, icon(a.icon, { size: 17 }), h('span', {}, a.text), icon('ChevronRight', { cls: 'flip chev', size: 15 })))))
-      : h('p', { class: 'muted' }, t('لا شيء ينتظر الآن.', 'Nothing waiting right now.')),
-    acts.length > 6 ? h('p', { class: 'muted small' }, t(`و${acts.length - 6} أخرى في التنبيهات`, `and ${acts.length - 6} more in alerts`)) : null);
-
-  return shell(app, '#/dashboard', { title: t('لوحة الأسطول', 'Fleet overview'), sub: fmtPeriod(d), period: true },
-    h('div', { class: `overview ${money_ ? '' : 'no-money'}` }, fleet, money_, action),
-    vehicleList(app, d));
-}
-
-function moneyBlock(app: App, d: Dashboard) {
-  // التفصيل من مجموع سيارات الفترة (المعتمد فقط، كما يحسبه الخادم)
-  const sum = { rent: 0, fuel: 0, repair: 0, other: 0, settlements: 0 };
-  for (const v of d.vehicles) if (v.cost) { sum.rent += v.cost.rent; sum.fuel += v.cost.fuel; sum.repair += v.cost.repair; sum.other += v.cost.other; sum.settlements += v.cost.settlements; }
-  const parts = [
-    { k: 'rent', ar: 'الإيجار', en: 'Rent', v: sum.rent },
-    { k: 'fuel', ar: 'الوقود', en: 'Fuel', v: sum.fuel },
-    { k: 'repair', ar: 'الإصلاح', en: 'Repair', v: sum.repair },
-    { k: 'other', ar: 'أخرى', en: 'Other', v: sum.other },
-  ];
-  const gross = parts.reduce((a, p) => a + p.v, 0);
-  const tot = d.totals!;
-  return h('section', { class: 'panel money', 'aria-labelledby': 'm-title' },
-    h('div', { class: 'panel-head' }, h('h2', { id: 'm-title' }, t('صافي التكلفة المعتمدة', 'Approved net cost'))),
-    h('div', { class: 'money-figure' }, h('b', { class: 'big' }, money(tot.net)), h('span', {}, cur())),
-    h('p', { class: 'money-note' }, t('شامل الضريبة، بعد التسويات', 'VAT included, after settlements')),
-    gross > 0 ? h('div', { class: 'stack', role: 'img', 'aria-label': parts.map((p) => `${t(p.ar, p.en)} ${money(p.v)}`).join('، ') }, parts.filter((p) => p.v > 0).map((p) => h('span', { class: `c-${p.k}`, style: `flex:${p.v}` }))) : null,
-    h('ul', { class: 'breakdown' }, parts.map((p) => h('li', { class: `c-${p.k}` }, h('i', {}), h('span', {}, t(p.ar, p.en)), h('b', {}, money(p.v)))),
-      sum.settlements ? h('li', { class: 'settle' }, h('i', {}), h('span', {}, t('تسويات مخصومة', 'Settlements deducted')), h('b', {}, '−' + money(sum.settlements))) : null),
-    tot.pending.count ? h('a', { class: 'pending-line', href: app.me.kind === 'OWNER' ? '#/approvals' : '#/dashboard' },
-      icon('Clock', { size: 16 }), h('span', {}, t(`${num(tot.pending.count)} معلّق غير محسوب: `, `${num(tot.pending.count)} pending, not counted: `), h('b', {}, sar(tot.pending.amount)))) : null);
-}
-
-export function vehiclesPage(app: App, d: Dashboard) {
-  return shell(app, '#/vehicles', { title: t('السيارات', 'Vehicles'), sub: fmtPeriod(d), period: true }, vehicleList(app, d));
+  const openIssues = (full?.issues ?? []).filter((i) => i.stage.kind === 'OPEN' || i.stage.kind === 'WORKING').length;
+  const href = `#/vehicles/${v.id}`;
+  const body = h('div', { class: `quick st-${st}` },
+    h('div', { class: 'q-id' }, h('b', { class: 'q-num' }, v.code),
+      h('div', {}, h('span', { class: 'plate-tag', dir: 'ltr' }, v.plate), h('small', {}, `${v.make} ${v.model}`))),
+    h('p', { class: 'q-state' }, h('i', { class: 'dot', 'aria-hidden': 'true' }), detailLabel(v.opStatus, v.custody)),
+    h('div', { class: 'q-driver' }, v.custody ? [h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(v.custody.driver)), h('div', {}, h('b', {}, v.custody.driver), h('small', { dir: 'ltr' }, v.custody.driverCode ?? ''))]
+      : h('span', { class: 'none' }, t('بلا مندوب', 'Unassigned'))),
+    c ? h('div', { class: 'q-cost' },
+      c.perOrder !== null ? [h('span', {}, t('لكل طلب', 'Per order')), h('b', {}, money(c.perOrder), h('small', {}, ` ${cur()}`)), h('small', {}, `${money(c.net)} ÷ ${num(c.orders.matched)}`)]
+        : [h('span', {}, t('صافي التكلفة', 'Net cost')), h('b', {}, money(c.net), h('small', {}, ` ${cur()}`)), h('small', {}, ordersLabel(c.orders.status))]) : null,
+    h('dl', { class: 'q-facts' },
+      full?.odometer ? [h('dt', {}, t('العداد', 'Odometer')), h('dd', {}, `${num(full.odometer.value)} ${t('كم', 'km')}`)] : null,
+      full?.contract ? [h('dt', {}, t('نهاية العقد', 'Contract ends')), h('dd', {}, day(full.contract.endDate))] : null,
+      full?.issues ? [h('dt', {}, t('بلاغات مفتوحة', 'Open issues')), h('dd', {}, num(openIssues))] : null),
+    h('div', { class: 'q-actions' },
+      h('a', { class: 'btn dark block', href }, t('الملف الكامل', 'Full profile'), icon('ArrowRight', { size: 16, cls: 'flip' })),
+      h('div', { class: 'q-links' },
+        full?.contract !== undefined ? h('a', { href: `${href}?tab=contract` }, t('العقد', 'Contract')) : null,
+        full?.issues ? h('a', { href: `${href}?tab=issues` }, t('البلاغات', 'Issues')) : null,
+        h('a', { href: `${href}?tab=custody` }, t('العهدة', 'Custody')))));
+  drawer(t(`ملخص السيارة ${v.code}`, `Vehicle ${v.code} summary`), body, onClose);
 }
