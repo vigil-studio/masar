@@ -27,7 +27,7 @@ export function expensesPage(app: App, d: Dashboard, a: Approvals | null) {
 function byVehicle(d: Dashboard) {
   const rows = d.vehicles.filter((v) => v.cost).sort((x, y) => y.cost!.net - x.cost!.net);
   return h('div', { class: 'exp' },
-    d.totals ? h('section', { class: 'blk', 'aria-labelledby': 'ex-all' }, h('div', { class: 'blk-h' }, h('h2', { id: 'ex-all' }, t('الأسطول كله', 'Whole fleet'))), breakdown(sumCosts(d), d.totals.net)) : null,
+    d.totals ? h('section', { class: 'blk', 'aria-labelledby': 'ex-all' }, h('div', { class: 'blk-h' }, h('h2', { id: 'ex-all' }, t('الأسطول كله', 'Whole fleet'))), breakdown(sumCosts(d), d.totals.net, { total: true })) : null,
     h('div', { class: 'rows' },
       h('div', { class: 'row rhead ex', 'aria-hidden': 'true' }, h('span', {}, t('السيارة', 'Vehicle')), h('span', { class: 'r' }, t('الإيجار', 'Rent')), h('span', { class: 'r' }, t('الوقود', 'Fuel')), h('span', { class: 'r' }, t('الإصلاح', 'Repair')), h('span', { class: 'r' }, t('أخرى', 'Other')), h('span', { class: 'r' }, t('الصافي', 'Net'))),
       rows.map((v) => { const c = v.cost!; return h('a', { class: 'row ex', href: `#/vehicles/${v.id}?tab=expenses` },

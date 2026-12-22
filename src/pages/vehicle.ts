@@ -77,7 +77,7 @@ function overview(app: App, v: VehicleView, href: (id: Tab) => string) {
         h('div', {}, h('span', {}, t('الطلبات المطابقة', 'Matched orders')), h('b', {}, num(c.orders.matched))),
         h('div', {}, h('span', {}, t('التكلفة لكل طلب', 'Cost per order')), c.perOrder !== null ? h('b', {}, money(c.perOrder), h('small', {}, cur())) : h('em', {}, t('غير متاحة', 'Not available')))),
       c.perOrder === null ? h('div', { class: 'fin-why' }, icon('Info', { size: 15 }), h('div', {}, h('b', {}, ordersLabel(c.orders.status)), c.orders.reasons.length ? h('ul', {}, c.orders.reasons.map((r) => h('li', {}, prose(tl(r))))) : null)) : null,
-      breakdown(c, c.net, { href: () => href('expenses'), total: false }),
+      breakdown(c, c.net, { href: () => href('expenses') }),
       h('p', { class: 'px-note' }, t(`المصاريف المعتمدة في ${fmtPeriod(v)}، شامل الضريبة، قبل أجور المناديب.`, `Approved expenses in ${fmtPeriod(v)}, VAT included, before driver pay.`)),
       pendingNote(c.pending, href('expenses'))) : null,
     h('div', { class: 'ov-side' },
@@ -143,23 +143,30 @@ export function issueRows(is: NonNullable<VehicleView['issues']>, withVehicle?: 
     h('small', { class: 'muted iss-d' }, day(i.createdAt)))));
 }
 
-/** المصاريف: أساس كل مبلغ، ثم ما لم يُعتمد بعد. */
+/**
+ * ملخص المصاريف: إجمالي كل بند وكيف حُسب. البيانات المتاحة إجماليات لا فواتير، فلا تُعرض كقائمة فواتير.
+ * والمعلّق سجلات مفردة؛ يُكتب إن كان له مستند، بلا زر فتح لأن الملف نفسه لا يصل لهذه الواجهة.
+ */
 function expensesTab(app: App, v: VehicleView, mine: Approvals['expenses']) {
   const c = v.cost!; const k = v.contract;
+  const gross = parts(c).reduce((a, p) => a + p.v, 0);
   const basis: Record<string, Child> = {
     rent: k ? [t('العقد ', 'Contract '), h('a', { class: 'link', href: `#/vehicles/${v.vehicle.id}?tab=contract` }, h('bdi', {}, k.number)), t('، ', ', '), `${money(k.rentAmount)} ${basisLabel(k.pricingBasis)}`] : t('لا عقد في الفترة', 'No contract in the period'),
-    fuel: t('مصاريف وقود معتمدة', 'Approved fuel expenses'), repair: t('إصلاحات خارج تغطية العقد. المشمول لا يُحسب.', 'Repairs outside contract cover. Covered work is not counted.'), other: t('بنود معتمدة أخرى', 'Other approved items'),
+    fuel: t('مجموع الوقود المعتمد', 'Total approved fuel'), repair: t('خارج تغطية العقد فقط. المشمول لا يُحسب.', 'Outside contract cover only. Covered work is not counted.'), other: t('مجموع البنود المعتمدة الأخرى', 'Total of other approved items'),
   };
+  const amt = (x: number, neg = false) => h('td', { class: 'r', dir: 'ltr' }, (neg ? '−' : '') + money(x));
   return h('div', { class: 'ov' },
     h('section', { class: 'panel-x', 'aria-labelledby': 'ex-t' },
-      h('div', { class: 'px-h' }, h('h2', { id: 'ex-t' }, t('المصاريف المعتمدة', 'Approved expenses')), periodControl(app)),
-      h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, t('البند', 'Category')), h('th', { scope: 'col' }, t('الأساس', 'Basis')), h('th', { scope: 'col', class: 'r' }, `${t('المبلغ', 'Amount')} (${cur()})`))),
-        h('tbody', {}, parts(c).map((p) => h('tr', { class: p.v ? '' : 'zero' }, h('th', { scope: 'row' }, tl(p)), h('td', {}, basis[p.k]), h('td', { class: 'r', dir: 'ltr' }, money(p.v)))),
-          c.settlements ? h('tr', {}, h('th', { scope: 'row' }, t('تسويات', 'Settlements')), h('td', {}, t('مبالغ مخصومة من التكلفة', 'Deducted from the cost')), h('td', { class: 'r', dir: 'ltr' }, '−' + money(c.settlements))) : null),
-        h('tfoot', {}, h('tr', {}, h('th', { scope: 'row', colspan: 2 }, t('الصافي المعتمد', 'Approved net')), h('td', { class: 'r', dir: 'ltr' }, money(c.net)))))),
+      h('div', { class: 'px-h' }, h('h2', { id: 'ex-t' }, t('ملخص المصاريف', 'Expense summary')), periodControl(app)),
+      h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, t('البند', 'Category')), h('th', { scope: 'col' }, t('كيف حُسب', 'How it is calculated')), h('th', { scope: 'col', class: 'r' }, `${t('الإجمالي', 'Total')} (${cur()})`))),
+        h('tbody', {}, parts(c).map((p) => h('tr', { class: p.v ? '' : 'zero' }, h('th', { scope: 'row' }, h('i', { class: `sw c-${p.k}`, 'aria-hidden': 'true' }), tl(p)), h('td', {}, p.v ? basis[p.k] : t('لا شيء معتمد في الفترة', 'Nothing approved in the period')), amt(p.v))),
+          c.settlements ? [h('tr', { class: 'sum' }, h('th', { scope: 'row' }, t('إجمالي البنود', 'Total')), h('td', {}), amt(gross)),
+            h('tr', { class: 'ded' }, h('th', { scope: 'row' }, t('خصم التسويات', 'Less settlements')), h('td', {}, t('يُطرح من الإجمالي', 'Subtracted from the total')), amt(c.settlements, true))] : null),
+        h('tfoot', {}, h('tr', {}, h('th', { scope: 'row', colspan: 2 }, t('الصافي المعتمد', 'Approved net')), amt(c.net)))),
+      h('p', { class: 'px-note foot' }, t(`إجماليات المصاريف المعتمدة في ${fmtPeriod(v)}، شامل الضريبة. لا تتضمن قائمة الفواتير.`, `Totals of approved expenses in ${fmtPeriod(v)}, VAT included. Individual invoices are not listed here.`))),
     h('section', { class: 'panel-x', 'aria-labelledby': 'ep-t' },
-      h('div', { class: 'px-h' }, h('h2', { id: 'ep-t' }, t('بانتظار الاعتماد', 'Awaiting approval'), app.me.kind === 'OWNER' ? h('span', { class: 'px-sub' }, t('كل الفترات', 'All periods')) : null)),
+      h('div', { class: 'px-h' }, h('h2', { id: 'ep-t' }, t('بانتظار الاعتماد', 'Awaiting approval'), ' ', app.me.kind === 'OWNER' ? h('span', { class: 'px-sub' }, t('كل الفترات', 'All periods')) : null)),
       app.me.kind === 'OWNER' && mine.length ? h('ul', { class: 'mini-list' }, mine.map((e) => h('li', {},
-        h('a', { href: `#/expenses?e=${e.id}` }, h('span', {}, h('b', {}, tl(e.category)), h('small', {}, day(e.serviceStart))), h('b', { dir: 'ltr' }, money(e.total)), icon('ChevronRight', { cls: 'flip', size: 15 })))))
+        h('a', { href: `#/expenses?e=${e.id}` }, h('span', {}, h('b', {}, tl(e.category)), h('small', {}, day(e.serviceStart), ' · ', e.hasDocument ? t('مستند مرفق', 'Document attached') : t('بلا مستند', 'No document'))), h('b', { dir: 'ltr' }, money(e.total)), icon('ChevronRight', { cls: 'flip', size: 15 })))))
         : pendingNote(c.pending) ?? h('p', { class: 'px-empty' }, t('لا مصاريف معلّقة لهذه السيارة.', 'No pending expenses for this vehicle.'))));
 }

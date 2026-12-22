@@ -59,12 +59,16 @@ try {
     assert((await p.locator('.bar-link[href="#/expenses"] .count').innerText()) !== '', 'pending count');
     assert((await p.locator('.kpi').count()) === 4, 'kpis');
     assert((await p.locator('.cost .brk').count()) === 1 && (await p.locator('.cost .brk-row').count()) === 4, 'cost breakdown');
+    const bar = await p.locator('.cost .brk-bar i').evaluateAll((els) => els.map((e) => e.className));
+    assert(bar.length >= 2 && bar.every((c) => /^c-(rent|fuel|repair|other)$/.test(c)), 'bar must hold cost categories only: ' + bar);
+    const eq = (await p.locator('.cost .brk-net bdi').allInnerTexts()).map((x) => Number(x.replace('−', '-').replace(/,/g, '')));
+    assert(eq.length === 3 && eq[1] < 0 && Math.abs(eq[0] + eq[1] - eq[2]) < 0.01, 'total - settlements = net: ' + eq);
     const n = (x) => Number(x.replace(/[^\d.]/g, ''));
     const kv = (await p.locator('.kpi:not(.k-money) .kpi-v').allInnerTexts()).map(n);
     const foot = await p.locator('.kfoot').innerText();
-    assert(foot.startsWith('8 ') && kv.reduce((a, b) => a + b, 0) + 1 === 8 && foot.includes('1 بانتظار الاستلام'), 'fleet states must add up to 8: ' + foot);
+    assert(foot.includes('المجموع 8 سيارات') && kv.reduce((a, b) => a + b, 0) + 1 === 8 && foot.includes('1 بانتظار الاستلام'), 'fleet states must add up to 8: ' + foot);
     await p.locator('.cost .seg button', { hasText: 'حسب السيارة' }).click();
-    const rows = (await p.locator('.cost .brk-row .brk-v').allInnerTexts()).map(n); const net = n(await p.locator('.cost .tot bdi').innerText());
+    const rows = (await p.locator('.cost .brk-row .brk-v').allInnerTexts()).map(n); const net = n(await p.locator('.k-money bdi').innerText());
     assert(Math.abs(rows.reduce((a, b) => a + b, 0) - net) < 0.01, 'by-vehicle rows do not add up to net');
     const tk = await p.locator('.tasks li').count();
     assert(tk >= 1 && tk <= 3, 'tasks ' + tk);
@@ -126,6 +130,8 @@ try {
     await p.getByRole('tab', { name: /البلاغات/ }).click();
     await p.getByRole('tab', { name: /المصاريف/ }).click();
     assert(p.url().includes('tab=expenses'), 'tab in url');
+    const ex = await p.locator('main').innerText();
+    assert(ex.includes('ملخص المصاريف') && ex.includes('لا تتضمن قائمة الفواتير') && !/فتح المستند|عرض المستند/.test(ex), 'expense summary, not an invoice list');
     assert(await overflow(p) <= 1, 'overflow');
     return t.replace(/\s+/g, ' ');
   });

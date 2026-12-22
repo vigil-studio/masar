@@ -1,5 +1,5 @@
 import type { Cost, Dashboard } from '../api.js';
-import { h, icon } from '../dom.js';
+import { h, icon, type Child } from '../dom.js';
 import { cur, money, num, prose, t, tl } from '../i18n.js';
 import type { IconName } from '../icons.js';
 import type { FleetState } from '../labels.js';
@@ -34,27 +34,44 @@ export function plate(code: string, opts: { st?: FleetState; size?: 'sm' | 'md' 
     h('b', { dir: 'ltr' }, code));
 }
 
-/** شريط أفقي بلون واحد: الطول يحمل المعنى، والاسم والمبلغ بجانبه. */
-export function meter(ratio: number) {
-  return h('span', { class: 'meter', 'aria-hidden': 'true' }, h('i', { style: `inline-size:${ratio > 0 ? Math.max(ratio * 100, 1.5) : 0}%` }));
+/** شريط تركيب مكدّس. لون الفئة ثابت في كل الشاشات، والخصومات لا تدخل فيه أبدًا. */
+export function stack(ps: Part[], opts: { scale?: number; label?: string } = {}) {
+  const gross = ps.reduce((a, p) => a + p.v, 0);
+  return h('span', { class: `stack ${gross ? '' : 'none'}`, role: opts.label ? 'img' : undefined, 'aria-label': opts.label, 'aria-hidden': opts.label ? undefined : 'true' },
+    h('span', { class: 'stack-in', style: `inline-size:${gross ? (opts.scale ?? 1) * 100 : 0}%` },
+      ps.filter((p) => p.v > 0).map((p) => h('i', { class: `c-${p.k}`, style: `flex:${p.v} 0 0` }))));
+}
+export function legend(ps: Part[]) {
+  return h('ul', { class: 'cat-key' }, ps.map((p) => h('li', {}, h('i', { class: `sw c-${p.k}`, 'aria-hidden': 'true' }), tl(p))));
 }
 
-/** سطر الصافي: الرقم على نفس عمود المبالغ، والعملة خارجه. */
-export function netRow(net: number) {
-  return h('div', { class: 'tot' }, h('dt', {}, t('الصافي المعتمد', 'Approved net')), h('dd', {}, h('bdi', { dir: 'ltr' }, money(net)), h('small', {}, cur())));
+/** إبراز الفئة نفسها في الشريط عند المرور على سطرها. */
+function linkHover(root: HTMLElement) {
+  const set = (e: Event) => { const k = (e.target as HTMLElement).closest?.('[data-k]')?.getAttribute('data-k'); if (k && e.type !== 'mouseleave') root.setAttribute('data-hl', k); else root.removeAttribute('data-hl'); };
+  for (const ev of ['mouseover', 'mouseleave', 'focusin', 'focusout']) root.addEventListener(ev, ev === 'focusout' ? () => root.removeAttribute('data-hl') : set);
+  return root;
 }
 
-/** توزيع التكلفة حسب البند، ثم التسويات، ثم الصافي. الأسطر تجمع إلى الصافي دائمًا. */
+/** الخصم معادلة مكتوبة: إجمالي البنود، ثم ما يُطرح، ثم الصافي. لا يُرسم كشريط. */
+export function deduction(gross: number, settlements: number, net: number) {
+  const row = (cls: string, label: Child, v: Child, unit = false) => h('div', { class: cls }, h('dt', {}, label), h('dd', {}, h('bdi', { dir: 'ltr' }, v), unit ? h('small', {}, cur()) : null));
+  return h('dl', { class: 'brk-net' },
+    row('', t('إجمالي البنود', 'Total of categories'), money(gross)),
+    row('ded', [t('خصم التسويات', 'Less settlements'), ' ', h('small', {}, t('يُطرح من الإجمالي', 'subtracted from the total'))], '−' + money(settlements)),
+    row('tot', t('الصافي المعتمد', 'Approved net'), money(net), true));
+}
+
+/** توزيع التكلفة حسب البند. الصافي نفسه يظهر أعلى اللوحة، ولا يُكرر هنا إلا إذا وُجد خصم. */
 export function breakdown(s: Sum, net: number, opts: { href?: (k: Part['k']) => string; total?: boolean } = {}) {
   const ps = parts(s);
   const gross = ps.reduce((a, p) => a + p.v, 0);
-  return h('div', { class: 'brk' },
-    h('ul', { class: 'brk-rows' }, ps.map((p) => h('li', {}, h(opts.href ? 'a' : 'div', { class: `brk-row ${p.v ? '' : 'zero'}`, href: opts.href?.(p.k) },
-      h('span', { class: 'brk-n' }, tl(p)), meter(gross ? p.v / gross : 0),
+  return linkHover(h('div', { class: 'brk' },
+    h('div', { class: 'brk-bar' }, stack(ps, { label: ps.map((p) => `${tl(p)} ${money(p.v)} ${cur()}`).join('، ') })),
+    h('ul', { class: 'brk-rows' }, ps.map((p) => h('li', { 'data-k': p.k }, h(opts.href ? 'a' : 'div', { class: `brk-row ${p.v ? '' : 'zero'}`, href: opts.href?.(p.k) },
+      h('i', { class: `sw c-${p.k}`, 'aria-hidden': 'true' }), h('span', { class: 'brk-n' }, tl(p)),
       h('span', { class: 'brk-p' }, gross ? `${Math.round((p.v / gross) * 100)}%` : '—'), h('b', { class: 'brk-v', dir: 'ltr' }, money(p.v)))))),
-    h('dl', { class: 'brk-net' },
-      s.settlements ? h('div', {}, h('dt', {}, t('تسويات مخصومة', 'Settlements deducted')), h('dd', {}, h('bdi', { dir: 'ltr' }, '−' + money(s.settlements)))) : null,
-      opts.total === false ? null : netRow(net)));
+    s.settlements ? deduction(gross, s.settlements, net)
+      : opts.total ? h('dl', { class: 'brk-net' }, h('div', { class: 'tot' }, h('dt', {}, t('الصافي المعتمد', 'Approved net')), h('dd', {}, h('bdi', { dir: 'ltr' }, money(net)), h('small', {}, cur())))) : null));
 }
 
 /** المصاريف المعلّقة: تُذكر دائمًا بجانب الصافي ولا تدخل فيه. */

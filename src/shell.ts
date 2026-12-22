@@ -128,13 +128,18 @@ export function periodControl(app: App) {
   const cur = app.period;
   if (!cur) return null;
   if (avail) {
-    return h('div', { class: 'seg', role: 'group', 'aria-label': t('الفترة', 'Period') },
-      avail.map((p) => h('button', { type: 'button', 'aria-pressed': p.from === cur.from ? 'true' : 'false', onclick: () => app.setPeriod(p) }, fmtPeriod(p))));
+    return h('div', { class: 'period' }, icon('CalendarDays', { size: 16 }), h('div', { class: 'seg', role: 'group', 'aria-label': t('فترة التكلفة', 'Cost period') },
+      avail.map((p) => h('button', { type: 'button', 'aria-pressed': p.from === cur.from ? 'true' : 'false', onclick: () => app.setPeriod(p) }, fmtPeriod(p)))));
   }
-  const f = h('input', { type: 'date', value: cur.from, 'aria-label': t('من', 'From') }) as HTMLInputElement;
-  const to = h('input', { type: 'date', value: cur.to, 'aria-label': t('إلى', 'To') }) as HTMLInputElement;
-  return h('form', { class: 'seg dates', onsubmit: (e: Event) => { e.preventDefault(); if (f.value && to.value && f.value <= to.value) app.setPeriod({ from: f.value, to: to.value }); } },
-    icon('CalendarDays'), f, h('span', { 'aria-hidden': 'true' }, '–'), to, h('button', { type: 'submit' }, t('تطبيق', 'Apply')));
+  const field = (label: string, value: string) => { const i = h('input', { type: 'date', value, required: true, 'aria-describedby': 'per-err' }) as HTMLInputElement; return { i, el: h('label', { class: 'dfield' }, h('span', {}, label), i) }; };
+  const from = field(t('من', 'From'), cur.from), to = field(t('إلى', 'To'), cur.to);
+  const err = h('p', { class: 'ferr', id: 'per-err', role: 'alert' });
+  return h('form', { class: 'period-form', novalidate: true, onsubmit: (e: Event) => {
+    e.preventDefault();
+    const bad = !from.i.value || !to.i.value ? t('اختر تاريخ البداية والنهاية.', 'Choose both dates.') : from.i.value > to.i.value ? t('تاريخ النهاية قبل البداية.', 'The end date is before the start.') : '';
+    err.textContent = bad; to.i.setAttribute('aria-invalid', String(!!bad));
+    if (bad) to.i.focus(); else app.setPeriod({ from: from.i.value, to: to.i.value });
+  } }, from.el, to.el, h('button', { type: 'submit', class: 'btn sm' }, t('تطبيق', 'Apply')), err);
 }
 
 /**
