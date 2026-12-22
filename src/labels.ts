@@ -9,7 +9,7 @@ export function fleetState(op: string, c: Custody): FleetState {
   if (c?.status === 'PENDING_PICKUP') return 'reserved';
   return 'available';
 }
-export const stateLabel = (s: FleetState) => ({ working: t('تعمل', 'Working'), available: t('متاحة', 'Available'), reserved: t('بانتظار الاستلام', 'Awaiting pickup'), stopped: t('متوقفة', 'Stopped') })[s];
+export const stateLabel = (s: FleetState) => ({ working: t('عاملة', 'Working'), available: t('متاحة', 'Available'), reserved: t('بانتظار الاستلام', 'Awaiting pickup'), stopped: t('متوقفة', 'Stopped') })[s];
 export function detailLabel(op: string, c: Custody) {
   if (op === 'IN_REPAIR') return t('قيد الإصلاح', 'In repair');
   if (op === 'STOPPED') return t('متوقفة', 'Stopped');

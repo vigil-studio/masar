@@ -7,6 +7,8 @@ export type App = {
   backend: Backend;
   isDemo: boolean;
   me: Me;
+  /** اليوم بتوقيت الرياض (يوم اللقطة في العرض) */
+  today: string;
   period: Period | null;
   /** آخر لوحة محمّلة للفترة الحالية */
   dash: Dashboard | null;
@@ -30,26 +32,9 @@ export function mark(size = 28) {
     svg('circle', { cx: 16, cy: 7, r: 2.6, fill: '#0B0B0D' }),
     svg('circle', { cx: 9, cy: 25, r: 2.2, fill: '#F2EEE3' }));
 }
-export function brand(light = true) {
-  return h('div', { class: `brand ${light ? 'on-dark' : ''}` }, mark(28),
+export function brand() {
+  return h('div', { class: 'brand' }, mark(28),
     h('div', { class: 'brand-words' }, h('b', {}, t('مسار', 'MASAR')), h('span', {}, 'by VIGIL')));
-}
-
-/* ---------- رسم سيارة جانبي (توضيحي) ---------- */
-export function carSide(opts: { cls?: string } = {}) {
-  const ink = 'var(--car-ink, var(--ink))';
-  return svg('svg', { viewBox: '0 0 360 132', class: `car-side ${opts.cls ?? ''}`, role: 'img', 'aria-label': t('رسم توضيحي لسيارة صغيرة', 'Illustration of a small car') },
-    svg('ellipse', { cx: 182, cy: 120, rx: 160, ry: 6, fill: 'rgba(11,11,13,.08)' }),
-    svg('path', { d: 'M28 96c0-14 6-22 22-26l44-10c16-20 34-34 66-36h62c26 0 44 12 62 34l30 6c14 3 22 12 22 26v10c0 5-4 8-8 8H36c-5 0-8-3-8-8z', fill: 'var(--car-body)', stroke: ink, 'stroke-width': 3, 'stroke-linejoin': 'round' }),
-    svg('path', { d: 'M108 60c14-17 30-28 54-29h22v29z', fill: 'var(--glass)', stroke: ink, 'stroke-width': 2.5, 'stroke-linejoin': 'round' }),
-    svg('path', { d: 'M196 31h26c20 0 34 10 48 29h-74z', fill: 'var(--glass)', stroke: ink, 'stroke-width': 2.5, 'stroke-linejoin': 'round' }),
-    svg('path', { d: 'M190 62v46M92 74h210', stroke: ink, 'stroke-width': 2, opacity: .35 }),
-    svg('path', { d: 'M40 84h30M300 76h22', stroke: '#FF4A1C', 'stroke-width': 4, 'stroke-linecap': 'round' }),
-    ...[92, 270].flatMap((cx) => [
-      svg('circle', { cx, cy: 106, r: 22, fill: ink }),
-      svg('circle', { cx, cy: 106, r: 10, fill: 'var(--car-hub)' }),
-      svg('circle', { cx, cy: 106, r: 3.5, fill: ink }),
-    ]));
 }
 
 /* ---------- الأقسام ---------- */
@@ -150,7 +135,7 @@ export function shell(app: App, current: string, page: { title: string; sub?: st
   const staff = app.me.kind !== 'DRIVER';
   const secs = sections(app);
   const home = staff ? '#/dashboard' : '#/driver';
-  const logo = () => h('a', { href: home, class: 'side-brand', 'aria-label': t('مسار — الرئيسية', 'MASAR — home') }, brand(false));
+  const logo = () => h('a', { href: home, class: 'side-brand', 'aria-label': t('مسار — الرئيسية', 'MASAR — home') }, brand());
   const side = staff ? h('aside', { class: 'side', 'aria-label': t('التنقل الرئيسي', 'Main navigation') },
     logo(),
     h('nav', { class: 'bar-nav', 'aria-label': t('الأقسام', 'Sections') },

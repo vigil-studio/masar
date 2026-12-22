@@ -2,7 +2,7 @@ import type { Approvals, VehicleView } from '../api.js';
 import { h, icon, type Child } from '../dom.js';
 import { cur, day, money, num, period as fmtPeriod, prose, t, tl } from '../i18n.js';
 import { basisLabel, custodyLabel, issueType, opLabel, ordersLabel, serviceLabel } from '../labels.js';
-import { initials, periodControl, shell, type App } from '../shell.js';
+import { periodControl, shell, type App } from '../shell.js';
 import { breakdown, empty, parts, pendingNote } from './common.js';
 
 const dot = () => h('span', { class: 'sep', 'aria-hidden': 'true' }, '·');
@@ -95,52 +95,62 @@ function overview(app: App, v: VehicleView, href: (id: Tab) => string) {
           row(t('الصيانة الدورية', 'Periodic service'), k.services.some((s) => s.type === 'PERIODIC_MAINTENANCE') ? t('مشمولة، لا تُحسب تكلفة', 'Covered, not a cost') : t('غير مشمولة', 'Not covered')))) : null));
 }
 
+const field = (label: string, value: Child) => h('div', {}, h('dt', {}, label), h('dd', {}, value));
+
 function contractTab(v: VehicleView) {
   const k = v.contract;
-  if (!k) return empty(t('لا عقد ساري في هذه الفترة.', 'No contract in this period.'), 'FileText');
-  return h('div', { class: 'two' },
-    h('section', { class: 'blk', 'aria-labelledby': 'ct-t' },
-      h('div', { class: 'blk-h' }, h('h2', { id: 'ct-t' }, t('العقد', 'Contract'), ' ', h('span', { class: 'muted', dir: 'ltr' }, k.number)), h('span', { class: `tag ${k.active ? 'ok' : ''}` }, k.active ? t('ساري', 'Active') : t('منتهٍ', 'Ended'))),
-      h('dl', { class: 'facts' },
-        h('dt', {}, t('المكتب', 'Office')), h('dd', {}, k.office),
-        h('dt', {}, t('المدة', 'Term')), h('dd', {}, `${day(k.startDate)} – ${day(k.endDate)}`),
-        h('dt', {}, t('الإيجار', 'Rent')), h('dd', {}, h('b', {}, money(k.rentAmount)), ` ${cur()} ${basisLabel(k.pricingBasis)}`),
-        h('dt', {}, t('حد الكيلومترات', 'Km limit')), h('dd', {}, k.kmLimit ? `${num(k.kmLimit)} ${t('كم', 'km')} ${k.kmLimitScope === 'PER_MONTH' ? t('شهريًا', 'per month') : t('للعقد', 'for the contract')}` : '—'),
-        h('dt', {}, t('عداد البداية', 'Start odometer')), h('dd', {}, k.startOdometer != null ? `${num(k.startOdometer)} ${t('كم', 'km')}` : '—'))),
-    h('section', { class: 'blk', 'aria-labelledby': 'sv-t' },
-      h('div', { class: 'blk-h' }, h('h2', { id: 'sv-t' }, t('الخدمات المشمولة', 'Included services'))),
-      k.services.length ? h('ul', { class: 'services' }, k.services.map((s) => h('li', {}, icon('Check', { size: 16 }), h('div', {}, h('b', {}, s.label ?? serviceLabel(s.type)), s.terms ? h('small', {}, s.terms) : null))))
-        : h('p', { class: 'muted' }, t('لا خدمات مسجلة.', 'No services recorded.'))));
+  if (!k) return h('section', { class: 'panel-x' }, empty(t('لا عقد ساري في هذه الفترة.', 'No contract in this period.'), 'FileText'));
+  return h('div', { class: 'ov' },
+    h('section', { class: 'panel-x', 'aria-labelledby': 'ct-t' },
+      h('div', { class: 'px-h' }, h('h2', { id: 'ct-t' }, t('العقد', 'Contract'), ' ', h('bdi', {}, k.number)), h('span', { class: `state ${k.active ? 'st-working' : ''}` }, h('i', { class: 'dot', 'aria-hidden': 'true' }), k.active ? t('ساري', 'Active') : t('منتهٍ', 'Ended'))),
+      h('dl', { class: 'fields' },
+        field(t('المكتب', 'Office'), k.office),
+        field(t('المدة', 'Term'), t(`من ${day(k.startDate)} إلى ${day(k.endDate)}`, `${day(k.startDate)} to ${day(k.endDate)}`)),
+        field(t('الإيجار', 'Rent'), `${money(k.rentAmount)} ${cur()} ${basisLabel(k.pricingBasis)}`),
+        field(t('حد الكيلومترات', 'Km limit'), k.kmLimit ? `${num(k.kmLimit)} ${t('كم', 'km')} ${k.kmLimitScope === 'PER_MONTH' ? t('شهريًا', 'per month') : t('للعقد', 'for the contract')}` : t('بلا حد مسجّل', 'No limit recorded')),
+        field(t('عداد البداية', 'Start odometer'), k.startOdometer != null ? `${num(k.startOdometer)} ${t('كم', 'km')}` : t('غير مسجّل', 'Not recorded')))),
+    h('section', { class: 'panel-x', 'aria-labelledby': 'sv-t' },
+      h('div', { class: 'px-h' }, h('h2', { id: 'sv-t' }, t('الخدمات المشمولة', 'Included services'))),
+      k.services.length ? [h('ul', { class: 'ov-iss' }, k.services.map((s) => h('li', {}, h('b', {}, s.label ?? serviceLabel(s.type)), s.terms ? h('p', {}, s.terms) : null))),
+        h('p', { class: 'px-note foot' }, t('المشمول بالعقد لا يُحسب تكلفة إضافية على السيارة.', 'Covered work is not added to the vehicle cost.'))]
+        : h('p', { class: 'px-empty' }, t('لا خدمات مسجلة.', 'No services recorded.'))));
 }
 
 function custodyTab(v: VehicleView) {
   const hist = v.custodyHistory ?? [];
-  return h('div', { class: 'two' },
-    h('section', { class: 'blk', 'aria-labelledby': 'cu-t' },
-      h('div', { class: 'blk-h' }, h('h2', { id: 'cu-t' }, t('العهدة الحالية', 'Current custody'))),
-      v.custody ? h('div', { class: 'person lg' }, h('span', { class: 'avatar lg', 'aria-hidden': 'true' }, initials(v.custody.driver)), h('div', {}, h('b', {}, v.custody.driver), h('small', { dir: 'ltr' }, v.custody.driverCode ?? ''), h('span', { class: 'tag' }, custodyLabel(v.custody.status))))
-        : h('p', { class: 'muted' }, t('لا توجد عهدة مفتوحة.', 'No open custody.'))),
-    h('section', { class: 'blk', 'aria-labelledby': 'hs-t' },
-      h('div', { class: 'blk-h' }, h('h2', { id: 'hs-t' }, t('سجل العهد', 'Custody history'))),
-      hist.length ? h('ol', { class: 'timeline' }, hist.map((x) => h('li', { class: x.endAt ? 'done' : 'now' },
-        h('i', { class: 'tl-dot', 'aria-hidden': 'true' }),
-        h('div', {}, h('b', {}, x.driver), ' ', h('small', { dir: 'ltr', class: 'muted' }, x.driverCode ?? ''), h('span', { class: 'tag' }, custodyLabel(x.status))),
-        h('small', { class: 'muted' }, x.startAt ? day(x.startAt) : day(x.assignedAt), ' – ', x.endAt ? day(x.endAt) : t('الآن', 'now')))))
-        : h('p', { class: 'muted' }, t('لا سجل.', 'No history.'))));
+  const now = hist.find((x) => !x.endAt);
+  return h('div', { class: 'ov' },
+    h('section', { class: 'panel-x', 'aria-labelledby': 'hs-t' },
+      h('div', { class: 'px-h' }, h('h2', { id: 'hs-t' }, t('سجل العهد', 'Custody history')), h('span', { class: 'px-sub' }, t(`${num(hist.length)} عهدة`, `${num(hist.length)} records`))),
+      hist.length ? h('ol', { class: 'cust' }, hist.map((x) => h('li', { class: x.endAt ? '' : 'now' },
+        h('div', {}, h('b', {}, x.driver), x.driverCode ? h('small', {}, h('bdi', {}, x.driverCode)) : null),
+        h('span', {}, custodyLabel(x.status)),
+        h('span', { class: 'cust-d' }, x.startAt ? day(x.startAt) : day(x.assignedAt), ' – ', x.endAt ? day(x.endAt) : t('الآن', 'now')))))
+        : h('p', { class: 'px-empty' }, t('لا سجل عهد لهذه السيارة.', 'No custody records.'))),
+    h('section', { class: 'panel-x', 'aria-labelledby': 'cu-t' },
+      h('div', { class: 'px-h' }, h('h2', { id: 'cu-t' }, t('العهدة الحالية', 'Current custody'))),
+      v.custody ? h('dl', { class: 'fields' },
+        field(t('المندوب', 'Driver'), h('b', {}, v.custody.driver)),
+        v.custody.driverCode ? field(t('رمز المندوب', 'Driver code'), h('bdi', {}, v.custody.driverCode)) : null,
+        field(t('الحالة', 'Status'), custodyLabel(v.custody.status)),
+        now ? field(now.startAt ? t('منذ', 'Since') : t('أُسندت في', 'Assigned on'), day(now.startAt ?? now.assignedAt)) : null)
+        : h('p', { class: 'px-empty' }, t('لا توجد عهدة مفتوحة.', 'No open custody.'))));
 }
 
 function issuesTab(v: VehicleView) {
   const is = v.issues ?? [];
-  if (!is.length) return empty(t('لا بلاغات لهذه السيارة.', 'No issues for this vehicle.'));
-  return h('section', { class: 'blk' }, issueRows(is));
+  if (!is.length) return h('section', { class: 'panel-x' }, empty(t('لا بلاغات لهذه السيارة.', 'No issues for this vehicle.')));
+  return h('section', { class: 'panel-x lst', 'aria-label': t('البلاغات', 'Issues') }, issueRows(is));
 }
-export function issueRows(is: NonNullable<VehicleView['issues']>, withVehicle?: (i: NonNullable<VehicleView['issues']>[number]) => HTMLElement | null) {
-  return h('ul', { class: withVehicle ? 'issue-list with-car' : 'issue-list' }, is.map((i) => h('li', { class: `k-${i.stage.kind.toLowerCase()}` },
-    h('span', { class: 'iss-no', dir: 'ltr' }, `#${i.number}`),
-    withVehicle ? withVehicle(i) : null,
-    h('div', { class: 'iss-main' }, h('b', {}, issueType(i.type), i.unusable ? h('span', { class: 'flag' }, t('لا تصلح للاستخدام', 'Unusable')) : null), h('span', { dir: 'auto' }, i.description)),
-    h('span', { class: 'iss-stage' }, h('i', { class: 'dot', 'aria-hidden': 'true' }), tl(i.stage)),
-    h('small', { class: 'muted iss-d' }, day(i.createdAt)))));
+/** صف بلاغ: مع سيارة (صفحة البلاغات، المرحلة عنوان المجموعة) أو مع المرحلة (ملف السيارة). */
+export function issueRows(is: NonNullable<VehicleView['issues']>, car?: (i: NonNullable<VehicleView['issues']>[number]) => VehicleView['vehicle']) {
+  return h('ul', { class: `issue-list ${car ? 'with-car' : ''}` }, is.map((i) => {
+    const c = car?.(i);
+    return h('li', { class: `k-${i.stage.kind.toLowerCase()}` },
+      c ? h('a', { class: 'iss-car', href: `#/vehicles/${c.id}?tab=issues` }, t(`السيارة ${c.code}`, `Vehicle ${c.code}`)) : h('span', { class: 'iss-stage' }, h('i', { class: 'dot', 'aria-hidden': 'true' }), tl(i.stage)),
+      h('div', { class: 'iss-main' }, h('b', {}, issueType(i.type), i.unusable ? [' ', h('span', { class: 'flag' }, t('لا تصلح للاستخدام', 'Unusable'))] : null), h('p', {}, i.description)),
+      h('span', { class: 'iss-meta' }, h('bdi', {}, `#${i.number}`), h('small', {}, day(i.createdAt))));
+  }));
 }
 
 /**

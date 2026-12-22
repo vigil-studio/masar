@@ -138,6 +138,7 @@ try {
   await step('demo owner: contracts, issues and reports sections', async () => {
     await p.goto(WEB + '/#/contracts'); await p.locator('.row.ct:not(.rhead)').first().waitFor();
     const ct = await p.locator('.row.ct:not(.rhead)').count();
+    assert((await p.locator('.row.ct.soon .ct-term b').first().innerText()).includes('15 يوم'), 'days left must match the home alert');
     await p.goto(WEB + '/#/issues'); await p.locator('.issue-list li').first().waitFor();
     const open = await p.locator('.issue-list li').count();
     await p.locator('.seg button', { hasText: 'الكل' }).click();
@@ -150,6 +151,9 @@ try {
     await p.goto(WEB + '/#/expenses');
     await p.locator('.ap-item').first().waitFor();
     const n = await p.locator('.ap-item').count();
+    assert(!(await p.locator('.phead .period').isVisible()), 'pending list is not period-bound');
+    await p.locator('.decide .btn.danger').click({ force: true });
+    assert((await p.locator('#note-err').innerText()) !== '', 'reject needs a reason, shown at the field');
     await p.locator('.ap-item.overrun').first().click();
     await p.locator('.overrun-box').waitFor();
     await p.locator('.decide .btn.primary').click({ force: true });
@@ -157,7 +161,13 @@ try {
     assert((await p.locator('.toast').innerText()).includes('لم يُحفظ'), 'demo toast');
     assert(await p.locator('.ap-item').count() === n, 'list changed in demo');
     await p.locator('.seg button', { hasText: 'حسب السيارة' }).click();
-    await p.locator('.row.ex').first().waitFor();
+    await p.locator('.xt tbody tr').first().waitFor();
+    const N = (x) => Number(x.replace('−', '-').replace(/,/g, ''));
+    for (const tr of await p.locator('.xt tbody tr, .xt tfoot tr').all()) {
+      const c = (await tr.locator('td.r').allInnerTexts()).map(N);
+      assert(Math.abs(c.slice(0, -1).reduce((a, b) => a + b, 0) - c.at(-1)) < 0.01, 'row does not add up: ' + c);
+    }
+    assert(await p.locator('.phead .period').isVisible(), 'period applies to the by-vehicle summary');
     return `${n} pending; overrun shown; decision not saved in demo`;
   });
   await step('demo ops: no pending approvals, expenses by vehicle only (English, LTR)', async () => {
@@ -166,7 +176,7 @@ try {
     await o.getByRole('button', { name: /Operations/ }).click();
     await o.waitForURL(/#\/dashboard/);
     assert((await o.getAttribute('html', 'dir')) === 'ltr', 'not ltr');
-    await o.goto(WEB + '/#/approvals'); await o.locator('.row.ex').first().waitFor();
+    await o.goto(WEB + '/#/approvals'); await o.locator('.xt tbody tr').first().waitFor();
     assert((await o.locator('.ap-item').count()) === 0, 'ops sees pending approvals');
     assert(!(await o.locator('main').innerText()).includes('Awaiting'), 'awaiting shown to ops');
   });
@@ -180,6 +190,8 @@ try {
     const txt = await d.locator('main').innerText();
     assert(!/ر\.س|تكلفة/.test(txt), 'costs shown to driver');
     await d.locator('.d-act.primary').click(); await d.waitForURL(/#\/driver\/report/);
+    await d.getByRole('button', { name: 'إرسال البلاغ' }).click();
+    assert((await d.locator('#desc-err').innerText()) !== '', 'field error');
     await d.locator('#iss-desc').fill('صوت من الفرامل');
     await d.getByRole('button', { name: 'إرسال البلاغ' }).click();
     await d.locator('.toast').waitFor();

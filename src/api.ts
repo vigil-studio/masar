@@ -46,6 +46,7 @@ export class ApiError extends Error {
 
 export interface Backend {
   mode: 'demo' | 'api';
+  generatedAt?(): Promise<string>; // في العرض: يوم اللقطة، حتى تتفق «باقي X يوم» مع تنبيهات الخادم
   periods(): Period[] | null; // في العرض: الفترات المتاحة في اللقطة فقط
   ready(): Promise<void>;
   preview?(): Promise<{ dash: Dashboard | null; car: VehicleView | null }>;

@@ -59,7 +59,9 @@ async function render() {
       await backend.ready();
       const me = await backend.me();
       viewsKey = '';
-      app = { backend, isDemo, me, period, dash: null, views: null, approvalsCount: null, query: new URLSearchParams(), go, rerender: () => void render(),
+      const at = backend.generatedAt ? new Date(await backend.generatedAt()) : new Date();
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(at);
+      app = { backend, isDemo, me, today, period, dash: null, views: null, approvalsCount: null, query: new URLSearchParams(), go, rerender: () => void render(),
         setPeriod: (p) => { period = p; app!.period = p; void render(); },
         logout: () => { backend.logout(); app = null; go('#/login'); } };
     }

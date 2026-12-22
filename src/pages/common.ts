@@ -2,7 +2,6 @@ import type { Cost, Dashboard } from '../api.js';
 import { h, icon, type Child } from '../dom.js';
 import { cur, money, num, prose, t, tl } from '../i18n.js';
 import type { IconName } from '../icons.js';
-import type { FleetState } from '../labels.js';
 import type { App } from '../shell.js';
 
 export type Part = { k: 'rent' | 'fuel' | 'repair' | 'other'; ar: string; en: string; v: number };
@@ -18,20 +17,6 @@ export function parts(s: Sum): Part[] {
     { k: 'rent', ar: 'الإيجار', en: 'Rent', v: s.rent }, { k: 'fuel', ar: 'الوقود', en: 'Fuel', v: s.fuel },
     { k: 'repair', ar: 'الإصلاح', en: 'Repair', v: s.repair }, { k: 'other', ar: 'مصاريف أخرى', en: 'Other', v: s.other },
   ];
-}
-
-/** مبلغ بأرقام جدولية ووحدة أصغر بجانبه */
-export function amount(h100: number, cls = '') {
-  return h('span', { class: `amt ${cls}` }, h('b', {}, money(h100)), h('small', {}, cur()));
-}
-
-/**
- * لوحة السيارة: رقم السيارة كما يُكتب على بابها. العنصر الذي يعرّف كل سيارة في كل الشاشات
- * (القائمة، الساحة، الملخص، الملف، تطبيق المندوب).
- */
-export function plate(code: string, opts: { st?: FleetState; size?: 'sm' | 'md' | 'lg' | 'xl'; label?: string } = {}) {
-  return h('span', { class: `plate ${opts.size ?? 'md'} ${opts.st ? 'st-' + opts.st : ''}`, 'aria-label': opts.label, role: opts.label ? 'img' : undefined },
-    h('b', { dir: 'ltr' }, code));
 }
 
 /** شريط تركيب مكدّس. لون الفئة ثابت في كل الشاشات، والخصومات لا تدخل فيه أبدًا. */
