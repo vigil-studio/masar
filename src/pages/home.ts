@@ -1,79 +1,84 @@
 import type { Dashboard } from '../api.js';
-import { h, icon } from '../dom.js';
+import { h, type Child } from '../dom.js';
 import { cars, cur, money, num, period as fmtPeriod, t } from '../i18n.js';
-import { detailLabel, fleetState, stateLabel, type FleetState } from '../labels.js';
+import { fleetState, type FleetState } from '../labels.js';
 import { can, shell, type App } from '../shell.js';
-import { costChart, empty, plate, sumCosts, taskList, tasksOf } from './common.js';
+import { breakdown, empty, meter, netRow, sumCosts, taskList, tasksOf } from './common.js';
 
 /**
- * الرئيسية تجيب عن سؤال واحد: «كيف الأسطول الآن، وكم كلّف في الفترة؟»
- * شريط مؤشرات واحد (ثلاث حالات + صافي التكلفة) وتحته «الساحة»: كل سيارة بلوحتها وحالتها.
- * ثم توزيع التكلفة، وأهم ثلاث مهام. التفاصيل في الأقسام.
+ * الرئيسية: ملخص للإدارة. ثلاثة أسئلة بالترتيب: كيف الأسطول الآن؟ كم كلّف في الفترة؟ ما الذي ينتظرني؟
+ * الحالات لحظية ولا تتبع الفترة، والتكلفة تتبعها؛ لذلك يُكتب «الآن» واسم الفترة صراحة.
  */
 export function homePage(app: App, d: Dashboard) {
   const st = (v: Dashboard['vehicles'][number]) => fleetState(v.opStatus, v.custody);
   const n = (s: FleetState) => d.vehicles.filter((v) => st(v) === s).length;
   const fleet = can(app, 'vehicles.view');
-  const total = d.vehicles.length;
-  const band = h('section', { class: 'kband', 'aria-label': t('حالة الأسطول والتكلفة', 'Fleet status and cost') });
-  const hl = (s: string | null) => { if (s) band.setAttribute('data-hl', s); else band.removeAttribute('data-hl'); };
-
-  const kpi = (href: string, cls: FleetState | 'money', label: string, value: Node | string, sub: string | Node | null) =>
-    h('a', { class: `kpi ${cls === 'money' ? 'k-money' : 'st-' + cls}`, href,
-      onmouseenter: () => hl(cls === 'money' ? null : cls), onmouseleave: () => hl(null), onfocus: () => hl(cls === 'money' ? null : cls), onblur: () => hl(null) },
-      h('span', { class: 'kpi-l' }, cls !== 'money' ? h('i', { class: 'dot', 'aria-hidden': 'true' }) : null, label),
-      h('b', { class: 'kpi-v' }, value),
-      h('span', { class: 'kpi-s' }, sub),
-      h('span', { class: 'kpi-go', 'aria-hidden': 'true' }, icon('ArrowRight', { size: 15, cls: 'flip' })));
-  const reserved = n('reserved');
+  const list = (s: FleetState) => (fleet ? `#/vehicles?status=${s}` : '#/dashboard');
+  const working = n('working'), available = n('available'), stopped = n('stopped'), reserved = n('reserved');
+  const returning = d.vehicles.filter((v) => st(v) === 'working' && v.custody?.status === 'RETURN_REQUESTED').length;
   const inRepair = d.vehicles.filter((v) => v.opStatus === 'IN_REPAIR').length;
   const pend = d.totals?.pending;
-  band.append(
-    h('div', { class: 'kpis' },
-      kpi(fleet ? '#/vehicles?status=working' : '#/dashboard', 'working', t('عاملة', 'Working'), num(n('working')), t(`من ${cars(total)}`, `of ${cars(total)}`)),
-      kpi(fleet ? '#/vehicles?status=available' : '#/dashboard', 'available', t('متاحة', 'Available'), num(n('available')),
-        reserved ? t(`و${num(reserved)} بانتظار الاستلام`, `+${num(reserved)} awaiting pickup`) : t('جاهزة للإسناد', 'Ready to assign')),
-      kpi(fleet ? '#/vehicles?status=stopped' : '#/dashboard', 'stopped', t('متوقفة', 'Stopped'), num(n('stopped')),
-        inRepair ? t(`منها ${num(inRepair)} قيد الإصلاح`, `${num(inRepair)} in repair`) : n('stopped') ? null : t('لا توقف الآن', 'None stopped')),
-      d.totals ? kpi('#/expenses?v=vehicles', 'money', t('صافي تكلفة الفترة', 'Net cost, period'),
-        h('span', { class: 'kv-money' }, money(d.totals.net), h('small', {}, cur())),
-        pend && pend.count ? t(`${num(pend.count)} معلّق غير محسوب`, `${num(pend.count)} pending, not counted`) : t('المعتمد فقط', 'Approved only')) : null),
-    lot(app, d));
+
+  const kpi = (href: string, cls: string, label: Child, value: Child, sub: string) =>
+    h('a', { class: `kpi ${cls}`, href }, h('span', { class: 'kpi-l' }, label), h('b', { class: 'kpi-v' }, value), h('span', { class: 'kpi-s' }, sub));
+  const state = (s: FleetState, label: string, count: number, sub: string) =>
+    kpi(list(s), `st-${s}`, [h('i', { class: 'dot', 'aria-hidden': 'true' }), label], num(count), sub);
+
+  const band = h('section', { class: 'panel-x kband', 'aria-label': t('حالة الأسطول الآن وتكلفة الفترة', 'Fleet status now and period cost') },
+    h('div', { class: `kpis ${d.totals ? '' : 'no-cost'}` },
+      state('working', t('عاملة', 'Working'), working, returning ? t(`مع مندوب، منها ${num(returning)} طلب تسليم`, `With drivers, ${num(returning)} return requested`) : t('مع مندوب', 'With drivers')),
+      state('available', t('متاحة', 'Available'), available, t('صالحة وبلا مندوب', 'Roadworthy, no driver')),
+      state('stopped', t('متوقفة', 'Stopped'), stopped, inRepair ? t(`منها ${num(inRepair)} قيد الإصلاح`, `${num(inRepair)} in repair`) : t('خارج التشغيل', 'Out of operation')),
+      d.totals ? kpi('#/expenses?v=vehicles', 'k-money', t(`صافي التكلفة، ${fmtPeriod(d)}`, `Net cost, ${fmtPeriod(d)}`),
+        [h('bdi', { dir: 'ltr' }, money(d.totals.net)), h('small', {}, cur())],
+        pend?.count ? t(`المعتمد فقط، و${num(pend.count)} معلّقة بقيمة ${money(pend.amount)}`, `Approved only, ${num(pend.count)} pending worth ${money(pend.amount)}`) : t('المعتمد فقط، ولا شيء معلّق', 'Approved only, nothing pending')) : null),
+    h('p', { class: 'kfoot' }, h('b', {}, t(`${cars(d.vehicles.length)} الآن:`, `${cars(d.vehicles.length)} now:`)), ' ',
+      t(`${num(working)} عاملة، ${num(available)} متاحة، ${num(stopped)} متوقفة`, `${num(working)} working, ${num(available)} available, ${num(stopped)} stopped`),
+      reserved ? [t('، و', ', '), h(fleet ? 'a' : 'span', { class: 'link', href: fleet ? list('reserved') : undefined }, t(`${num(reserved)} بانتظار الاستلام`, `${num(reserved)} awaiting pickup`)),
+        h('span', { class: 'kfoot-why' }, t(' (أُسندت لمندوب ولم يستلمها بعد)', ' (assigned, not picked up yet)'))] : null));
 
   const tasks = tasksOf(app, d);
-  const todo = h('section', { class: 'blk todo', 'aria-labelledby': 'td-t' },
-    h('div', { class: 'blk-h' }, h('h2', { id: 'td-t' }, t('يحتاج إجراء', 'Needs action'), tasks.length ? h('span', { class: 'n' }, num(tasks.length)) : null),
-      tasks.length > 3 ? h('a', { class: 'more', href: '#/tasks' }, t('عرض الكل', 'View all'), icon('ChevronRight', { size: 15, cls: 'flip' })) : null),
+  const todo = h('section', { class: 'panel-x todo', 'aria-labelledby': 'td-t' },
+    h('div', { class: 'px-h' }, h('h2', { id: 'td-t' }, t('يحتاج إجراء', 'Needs action')),
+      tasks.length > 3 ? h('a', { class: 'link', href: '#/tasks' }, t(`عرض الكل (${num(tasks.length)})`, `View all (${num(tasks.length)})`)) : null),
     tasks.length ? taskList(tasks.slice(0, 3)) : empty(t('لا شيء ينتظر الآن.', 'Nothing waiting right now.')));
 
-  const cost = d.totals ? h('section', { class: 'blk cost', 'aria-labelledby': 'co-t' },
-    h('div', { class: 'blk-h' }, h('h2', { id: 'co-t' }, t('توزيع التكلفة', 'Where the money went')),
-      can(app, 'reports.view') ? h('a', { class: 'more', href: '#/reports' }, t('لكل سيارة', 'Per vehicle'), icon('ChevronRight', { size: 15, cls: 'flip' })) : null),
-    costChart(sumCosts(d), d.totals.net, { ...d.totals.pending, href: app.me.kind === 'OWNER' ? '#/expenses' : undefined })) : null;
-
-  return shell(app, '#/dashboard', { title: t('الأسطول اليوم', 'Fleet today'), sub: fmtPeriod(d), period: true },
-    band, h('div', { class: `home-grid ${cost ? '' : 'solo'}` }, cost, todo));
+  return shell(app, '#/dashboard', { title: t('ملخص الأسطول', 'Fleet summary'), period: true },
+    band, h('div', { class: `home-grid ${d.totals ? '' : 'solo'}` }, d.totals ? costPanel(app, d) : null, todo));
 }
 
-/** الساحة: كل سيارات الأسطول بلوحاتها، ملوّنة بحالتها. الضغط يفتح ملخص السيارة. */
-function lot(app: App, d: Dashboard) {
-  const order: FleetState[] = ['working', 'reserved', 'available', 'stopped'];
-  const vs = [...d.vehicles].sort((a, b) => order.indexOf(fleetState(a.opStatus, a.custody)) - order.indexOf(fleetState(b.opStatus, b.custody)) || Number(a.code) - Number(b.code));
-  const present = order.filter((s) => vs.some((v) => fleetState(v.opStatus, v.custody) === s));
-  const canOpen = can(app, 'vehicles.view');
-  return h('div', { class: 'lot' },
-    h('div', { class: 'lot-h' }, h('span', {}, t('الساحة', 'The lot')),
-      h('ul', { class: 'legend' }, present.map((s) => h('li', { class: `st-${s}` }, h('i', { class: 'dot', 'aria-hidden': 'true' }), stateLabel(s))))),
-    h('ul', { class: 'lot-cars' }, vs.map((v, i) => {
-      const s = fleetState(v.opStatus, v.custody);
-      const label = t(`السيارة ${v.code}، ${detailLabel(v.opStatus, v.custody)}`, `Vehicle ${v.code}, ${detailLabel(v.opStatus, v.custody)}`);
-      const body = [plate(v.code, { st: s }), h('small', {}, detailLabel(v.opStatus, v.custody))];
-      return h('li', { class: `st-${s}`, style: `--i:${i}` }, canOpen ? h('a', { href: `#/vehicles?car=${v.id}`, 'aria-label': label, title: label }, body) : h('span', { 'aria-label': label }, body));
-    })));
+/** مساحة تحليل واحدة: نفس الصافي موزعًا حسب البند أو حسب السيارة. كل سطر يفتح تفصيله. */
+function costPanel(app: App, d: Dashboard) {
+  let view: 'category' | 'vehicle' = 'category';
+  const body = h('div', { class: 'co-body' });
+  const toggle = h('div', { class: 'seg sm', role: 'group', 'aria-label': t('طريقة العرض', 'View') });
+  const label = { category: t('حسب البند', 'By category'), vehicle: t('حسب السيارة', 'By vehicle') };
+  const btns = (['category', 'vehicle'] as const).map((k) => h('button', { type: 'button', onclick: () => { view = k; draw(); } }, label[k]));
+  toggle.append(...btns);
+  const draw = () => {
+    btns[0].setAttribute('aria-pressed', String(view === 'category')); btns[1].setAttribute('aria-pressed', String(view === 'vehicle'));
+    body.replaceChildren(view === 'category' ? breakdown(sumCosts(d), d.totals!.net, { href: () => '#/expenses?v=vehicles' }) : byVehicle(app, d));
+  };
+  draw();
+  return h('section', { class: 'panel-x cost', 'aria-labelledby': 'co-t' },
+    h('div', { class: 'px-h' }, h('h2', { id: 'co-t' }, t('توزيع التكلفة', 'Cost breakdown'), h('span', { class: 'px-sub' }, fmtPeriod(d))), toggle), body);
+}
+
+function byVehicle(app: App, d: Dashboard) {
+  const vs = d.vehicles.filter((v) => v.cost).sort((a, b) => b.cost!.net - a.cost!.net);
+  const top = vs.slice(0, 5), rest = vs.slice(5);
+  const max = Math.max(1, ...top.map((v) => v.cost!.net));
+  const open = can(app, 'vehicles.view');
+  return h('div', { class: 'brk by-car' },
+    h('ul', { class: 'brk-rows' }, top.map((v) => h('li', {}, h(open ? 'a' : 'div', { class: 'brk-row', href: open ? `#/vehicles/${v.id}?tab=expenses` : undefined },
+      h('span', { class: 'brk-n' }, t(`السيارة ${v.code}`, `Vehicle ${v.code}`)), meter(v.cost!.net / max), h('b', { class: 'brk-v', dir: 'ltr' }, money(v.cost!.net))))),
+      rest.length ? h('li', {}, h('a', { class: 'brk-row rest', href: can(app, 'reports.view') ? '#/reports' : '#/expenses?v=vehicles' },
+        h('span', { class: 'brk-n' }, t(`${cars(rest.length)} أخرى`, `${num(rest.length)} others`)), h('span', {}), h('b', { class: 'brk-v', dir: 'ltr' }, money(rest.reduce((a, v) => a + v.cost!.net, 0))))) : null),
+    h('dl', { class: 'brk-net' }, netRow(d.totals!.net)));
 }
 
 export function tasksPage(app: App, d: Dashboard) {
   const tasks = tasksOf(app, d);
   return shell(app, '#/tasks', { title: t('يحتاج إجراء', 'Needs action'), sub: tasks.length ? t(`${num(tasks.length)} مهام، الأهم أولًا`, `${num(tasks.length)} tasks, most urgent first`) : undefined, back: { href: '#/dashboard', label: t('الرئيسية', 'Home') } },
-    h('section', { class: 'blk tasks-page' }, tasks.length ? taskList(tasks) : empty(t('لا شيء ينتظر الآن.', 'Nothing waiting right now.'))));
+    h('section', { class: 'panel-x tasks-page' }, tasks.length ? taskList(tasks) : empty(t('لا شيء ينتظر الآن.', 'Nothing waiting right now.'))));
 }

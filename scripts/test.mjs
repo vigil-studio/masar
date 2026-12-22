@@ -58,7 +58,14 @@ try {
     for (const n of ['الأسطول', 'العقود', 'البلاغات', 'المصاريف', 'التقارير']) assert(navs.some((x) => x.includes(n)), 'nav ' + n);
     assert((await p.locator('.bar-link[href="#/expenses"] .count').innerText()) !== '', 'pending count');
     assert((await p.locator('.kpi').count()) === 4, 'kpis');
-    assert((await p.locator('.cchart').count()) === 1 && (await p.locator('.cbar span').count()) >= 2, 'cost chart');
+    assert((await p.locator('.cost .brk').count()) === 1 && (await p.locator('.cost .brk-row').count()) === 4, 'cost breakdown');
+    const n = (x) => Number(x.replace(/[^\d.]/g, ''));
+    const kv = (await p.locator('.kpi:not(.k-money) .kpi-v').allInnerTexts()).map(n);
+    const foot = await p.locator('.kfoot').innerText();
+    assert(foot.startsWith('8 ') && kv.reduce((a, b) => a + b, 0) + 1 === 8 && foot.includes('1 بانتظار الاستلام'), 'fleet states must add up to 8: ' + foot);
+    await p.locator('.cost .seg button', { hasText: 'حسب السيارة' }).click();
+    const rows = (await p.locator('.cost .brk-row .brk-v').allInnerTexts()).map(n); const net = n(await p.locator('.cost .tot bdi').innerText());
+    assert(Math.abs(rows.reduce((a, b) => a + b, 0) - net) < 0.01, 'by-vehicle rows do not add up to net');
     const tk = await p.locator('.tasks li').count();
     assert(tk >= 1 && tk <= 3, 'tasks ' + tk);
     assert((await p.locator('.vrow, .fmap, .vlist').count()) === 0, 'no fleet list or map on home');
@@ -107,10 +114,10 @@ try {
     const t = await p.getByTestId('per-order').innerText();
     assert(t.includes('3.00') && t.includes('1,200.00') && t.includes('400'), t);
     const head = await p.locator('.vh').innerText();
-    assert(head.includes('12') && head.includes('مندوب') && head.includes('قبل أجور المناديب'), 'header');
+    assert(head.includes('السيارة 12') && head.includes('الحالة التشغيلية') && head.includes('المندوب والعهدة'), 'header');
     assert((await p.locator('[role=tabpanel]').count()) === 1, 'one panel');
     let main = await p.locator('main').innerText();
-    assert(main.includes('التكلفة المعتمدة') && !main.includes('الخدمات المشمولة') && !main.includes('سجل العهد'), 'overview only');
+    assert(main.includes('الملخص المالي') && main.includes('قبل أجور المناديب') && !main.includes('الخدمات المشمولة') && !main.includes('سجل العهد'), 'overview only');
     await p.getByRole('tab', { name: 'العقد' }).click();
     main = await p.locator('main').innerText();
     assert(main.includes('الخدمات المشمولة') && !main.includes('سجل العهد'), 'contract tab');

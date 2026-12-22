@@ -19,6 +19,8 @@ export function detailLabel(op: string, c: Custody) {
   if (c?.status === 'ACTIVE') return t('مع مندوب', 'With driver');
   return t('متاحة', 'Available');
 }
+/** الجاهزية التشغيلية وحدها، بلا خلط مع العهدة. */
+export const opLabel = (op: string) => ({ ACTIVE: t('صالحة للتشغيل', 'Roadworthy'), IN_REPAIR: t('قيد الإصلاح', 'In repair'), STOPPED: t('متوقفة', 'Stopped'), OUT_OF_SERVICE: t('خارج الخدمة', 'Out of service') } as Record<string, string>)[op] ?? op;
 export const ordersLabel = (s: string) => ({ OK: t('مكتمل', 'Complete'), NO_ORDERS: t('لا طلبات في الفترة', 'No orders in period'), NO_REPORT: t('لا يوجد تقرير طلبات', 'No orders report'), INCOMPLETE: t('بيانات الطلبات ناقصة', 'Orders data incomplete') } as Record<string, string>)[s] ?? s;
 export const serviceLabel = (s: string) => ({ PERIODIC_MAINTENANCE: t('الصيانة الدورية', 'Periodic maintenance'), BREAKDOWN_REPAIR: t('إصلاح الأعطال', 'Breakdown repair'), TIRES: t('الإطارات', 'Tyres'), INSURANCE: t('التأمين', 'Insurance'), ROADSIDE: t('المساعدة على الطريق', 'Roadside assistance'), REPLACEMENT: t('سيارة بديلة', 'Replacement car'), OTHER: t('أخرى', 'Other') } as Record<string, string>)[s] ?? s;
 export const issueType = (s: string) => ({ BREAKDOWN: t('عطل', 'Breakdown'), PERIODIC: t('صيانة دورية', 'Periodic service'), ACCIDENT: t('حادث', 'Accident'), TIRES: t('إطارات', 'Tyres'), DAMAGE: t('ضرر', 'Damage'), OTHER: t('أخرى', 'Other') } as Record<string, string>)[s] ?? s;

@@ -34,51 +34,68 @@ export function plate(code: string, opts: { st?: FleetState; size?: 'sm' | 'md' 
     h('b', { dir: 'ltr' }, code));
 }
 
-/** رسم توزيع التكلفة: شريط مكدّس واحد + جدول بنود بالمبالغ والنِّسب + التسويات والصافي */
-export function costChart(s: Sum, net: number, pending?: { count: number; amount: number; href?: string }) {
-  const ps = parts(s);
-  const gross = ps.reduce((a, p) => a + p.v, 0);
-  const pct = (v: number) => (gross ? Math.round((v / gross) * 100) : 0);
-  return h('div', { class: 'cchart' },
-    h('div', { class: 'cbar', role: 'img', 'aria-label': ps.map((p) => `${tl(p)} ${money(p.v)} ${cur()}`).join('، ') },
-      gross ? ps.filter((p) => p.v > 0).map((p) => h('span', { class: `c-${p.k}`, style: `flex:${p.v}` })) : h('span', { class: 'c-none' })),
-    h('ul', { class: 'ckey' }, ps.map((p) => h('li', { class: `c-${p.k} ${p.v ? '' : 'zero'}` },
-      h('span', { class: 'ck-name' }, h('i', { 'aria-hidden': 'true' }), tl(p)),
-      h('span', { class: 'ck-pct' }, `${pct(p.v)}%`),
-      h('b', { class: 'ck-v' }, money(p.v))))),
-    h('dl', { class: 'cnet' },
-      s.settlements ? [h('div', {}, h('dt', {}, t('قبل التسويات', 'Before settlements')), h('dd', {}, money(gross))),
-        h('div', {}, h('dt', {}, t('تسويات مخصومة', 'Settlements deducted')), h('dd', { class: 'neg' }, '−' + money(s.settlements)))] : null,
-      h('div', { class: 'tot' }, h('dt', {}, t('الصافي المعتمد', 'Approved net')), h('dd', {}, money(net), h('small', {}, cur())))),
-    pending && pending.count ? h(pending.href ? 'a' : 'p', { class: 'pend', href: pending.href },
-      icon('Clock', { size: 15 }), h('span', {}, t(`${num(pending.count)} مصروف بانتظار الاعتماد، غير محسوب`, `${num(pending.count)} pending, not counted`)),
-      h('b', {}, money(pending.amount), h('small', {}, cur())), pending.href ? icon('ChevronRight', { size: 15, cls: 'flip' }) : null) : null);
+/** شريط أفقي بلون واحد: الطول يحمل المعنى، والاسم والمبلغ بجانبه. */
+export function meter(ratio: number) {
+  return h('span', { class: 'meter', 'aria-hidden': 'true' }, h('i', { style: `inline-size:${ratio > 0 ? Math.max(ratio * 100, 1.5) : 0}%` }));
 }
 
-export type Task = { sev: 'high' | 'mid'; text: string; href: string; icon: IconName; kind: string; act: string; car?: string };
+/** سطر الصافي: الرقم على نفس عمود المبالغ، والعملة خارجه. */
+export function netRow(net: number) {
+  return h('div', { class: 'tot' }, h('dt', {}, t('الصافي المعتمد', 'Approved net')), h('dd', {}, h('bdi', { dir: 'ltr' }, money(net)), h('small', {}, cur())));
+}
+
+/** توزيع التكلفة حسب البند، ثم التسويات، ثم الصافي. الأسطر تجمع إلى الصافي دائمًا. */
+export function breakdown(s: Sum, net: number, opts: { href?: (k: Part['k']) => string; total?: boolean } = {}) {
+  const ps = parts(s);
+  const gross = ps.reduce((a, p) => a + p.v, 0);
+  return h('div', { class: 'brk' },
+    h('ul', { class: 'brk-rows' }, ps.map((p) => h('li', {}, h(opts.href ? 'a' : 'div', { class: `brk-row ${p.v ? '' : 'zero'}`, href: opts.href?.(p.k) },
+      h('span', { class: 'brk-n' }, tl(p)), meter(gross ? p.v / gross : 0),
+      h('span', { class: 'brk-p' }, gross ? `${Math.round((p.v / gross) * 100)}%` : '—'), h('b', { class: 'brk-v', dir: 'ltr' }, money(p.v)))))),
+    h('dl', { class: 'brk-net' },
+      s.settlements ? h('div', {}, h('dt', {}, t('تسويات مخصومة', 'Settlements deducted')), h('dd', {}, h('bdi', { dir: 'ltr' }, '−' + money(s.settlements)))) : null,
+      opts.total === false ? null : netRow(net)));
+}
+
+/** المصاريف المعلّقة: تُذكر دائمًا بجانب الصافي ولا تدخل فيه. */
+export function pendingNote(p: { count: number; amount: number }, href?: string) {
+  if (!p.count) return null;
+  return h('p', { class: 'pend-x' }, icon('Clock', { size: 15 }), h('span', {},
+    t(`${num(p.count)} بانتظار الاعتماد بقيمة ${money(p.amount)} ${cur()}، غير محسوبة في الصافي. `, `${num(p.count)} pending worth ${money(p.amount)} ${cur()}, not in the net. `),
+    href ? h('a', { class: 'link', href }, t('عرض', 'Show')) : null));
+}
+
+export type Task = { sev: 'high' | 'mid'; text: string; meta?: string; href: string; icon: IconName; kind: string; act: string };
 /** ما يحتاج إجراء، مرتبًا بالأهمية: الاعتمادات المعلقة ثم التنبيهات (من الخادم حسب الصلاحية) */
 export function tasksOf(app: App, d: Dashboard): Task[] {
   const out: Task[] = [];
-  const code = (id: number | null) => (id ? d.vehicles.find((v) => v.id === id)?.code : undefined);
+  const car = (id: number | null) => { const v = id ? d.vehicles.find((x) => x.id === id) : undefined; return v ? `${t('السيارة', 'Vehicle')} ${v.code}` : undefined; };
+  const p = d.totals?.pending;
   if (app.me.kind === 'OWNER' && app.approvalsCount) out.push({ sev: 'high', kind: 'APPROVAL', icon: 'ClipboardCheck', href: '#/expenses', act: t('مراجعة', 'Review'),
-    text: t(`${num(app.approvalsCount)} مصروف بانتظار اعتمادك`, `${num(app.approvalsCount)} expenses awaiting your approval`) });
+    text: t(`${num(app.approvalsCount)} مصروف بانتظار اعتمادك`, `${num(app.approvalsCount)} expenses awaiting your approval`),
+    meta: p && p.count === app.approvalsCount ? t(`بقيمة ${money(p.amount)} ${cur()}`, `Worth ${money(p.amount)} ${cur()}`) : undefined });
   for (const v of d.vehicles.filter((x) => x.custody?.status === 'RETURN_REQUESTED'))
-    out.push({ sev: 'high', kind: 'RETURN', icon: 'Undo2', href: `#/vehicles/${v.id}?tab=custody`, act: t('التسليم', 'Return'), car: v.code,
-      text: t(`طلب تسليم من ${v.custody!.driver}`, `Return requested by ${v.custody!.driver}`) });
+    out.push({ sev: 'high', kind: 'RETURN', icon: 'Undo2', href: `#/vehicles/${v.id}?tab=custody`, act: t('فتح العهدة', 'Open custody'),
+      text: t(`طلب تسليم من ${v.custody!.driver}`, `Return requested by ${v.custody!.driver}`), meta: car(v.id) });
   const rank = (s: string) => (s === 'high' ? 0 : 1);
-  const acts: Record<string, string> = { CONTRACT_END: t('العقد', 'Contract'), KM_LIMIT: t('العداد', 'Odometer'), ODOMETER_STALE: t('العداد', 'Odometer'), UNUSABLE: t('البلاغ', 'Issue') };
-  for (const a of [...d.alerts].sort((x, y) => rank(x.severity) - rank(y.severity)))
-    out.push({ sev: a.severity, kind: a.kind, car: code(a.vehicleId), act: acts[a.kind] ?? t('عرض', 'View'),
+  const acts: Record<string, string> = { CONTRACT_END: t('عرض العقد', 'View contract'), KM_LIMIT: t('عرض العقد', 'View contract'), ODOMETER_STALE: t('فتح السيارة', 'Open vehicle'), UNUSABLE: t('عرض البلاغ', 'View issue') };
+  for (const a of [...d.alerts].sort((x, y) => rank(x.severity) - rank(y.severity))) {
+    const text = prose(tl(a));
+    // «... خلال 15 يوم 5 يناير 2027» ← التاريخ سياق، فينزل للسطر الثاني
+    const m = a.kind === 'CONTRACT_END' ? /^(.*?(?:يوم|day\(s\)))\s+(.+)$/.exec(text) : null;
+    out.push({ sev: a.severity, kind: a.kind, act: acts[a.kind] ?? t('عرض', 'View'), meta: car(a.vehicleId) ?? (m ? t(`تاريخ الانتهاء ${m[2]}`, `End date ${m[2]}`) : undefined),
       href: a.vehicleId ? `#/vehicles/${a.vehicleId}${a.kind === 'CONTRACT_END' || a.kind === 'KM_LIMIT' ? '?tab=contract' : a.kind === 'UNUSABLE' ? '?tab=issues' : ''}` : a.kind === 'CONTRACT_END' ? '#/contracts' : '#/vehicles',
-      text: a.vehicleId ? prose(tl(a)).replace(/^(السيارة|Vehicle)\s+\S+?[:：]\s*/, '') : prose(tl(a)), icon: a.kind === 'UNUSABLE' ? 'TriangleAlert' : a.kind === 'CONTRACT_END' ? 'FileText' : a.kind === 'ODOMETER_STALE' || a.kind === 'KM_LIMIT' ? 'Gauge' : 'CarFront' });
+      text: m ? m[1].replace('day(s)', 'days') : text.replace(/^(السيارة|Vehicle)\s+\S+?[:：]\s*/, ''),
+      icon: a.kind === 'UNUSABLE' ? 'TriangleAlert' : a.kind === 'CONTRACT_END' ? 'FileText' : a.kind === 'ODOMETER_STALE' || a.kind === 'KM_LIMIT' ? 'Gauge' : 'CarFront' });
+  }
   return out.sort((x, y) => rank(x.sev) - rank(y.sev));
 }
+/** صفوف مهام: وصف، سياقه، وزر باسمه. الاعتماد وحده بلون الإجراء الأساسي. */
 export function taskList(tasks: Task[]) {
-  return h('ol', { class: 'tasks' }, tasks.map((a, i) => h('li', { class: a.sev, style: `--i:${i}` },
-    h('a', { href: a.href },
-      h('span', { class: 'tk-ic' }, icon(a.icon, { size: 17 })),
-      h('span', { class: 'tk-t' }, a.car ? plate(a.car, { size: 'sm' }) : null, h('span', {}, a.text)),
-      h('span', { class: 'tk-act' }, a.act, icon('ChevronRight', { cls: 'flip', size: 15 }))))));
+  return h('ol', { class: 'tasks' }, tasks.map((a, i) => h('li', { class: a.sev },
+    h('span', { class: 'tk-ic' }, icon(a.icon, { size: 17 })),
+    h('div', { class: 'tk-t' }, h('b', {}, a.text), a.meta ? h('small', {}, a.meta) : null),
+    h('a', { class: `btn sm ${i === 0 && a.kind === 'APPROVAL' ? 'primary' : ''}`, href: a.href }, a.act))));
 }
 
 export function empty(text: string, ic: IconName = 'CircleCheck') {

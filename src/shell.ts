@@ -99,7 +99,7 @@ export function demoTag() {
 function switchLang(app: App) { setLang(getLang() === 'ar' ? 'en' : 'ar'); app.rerender(); }
 
 /* ---------- قائمة الحساب ---------- */
-function accountMenu(app: App, up = false) {
+function accountMenu(app: App) {
   const menu = h('div', { class: 'menu', role: 'menu', hidden: true },
     h('div', { class: 'menu-who' }, h('b', {}, app.me.user.name), h('small', {}, tl(app.me.roleName), ' · ', tl({ ar: app.me.company.name, en: app.me.company.nameEn }))),
     h('button', { type: 'button', role: 'menuitem', class: 'menu-row', onclick: () => switchLang(app) }, icon('Languages'), t('English', 'العربية')),
@@ -119,8 +119,8 @@ function accountMenu(app: App, up = false) {
         setTimeout(() => { document.addEventListener('click', close); document.addEventListener('keydown', close); });
       }
     } }, h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(app.me.user.name)),
-      up ? h('span', { class: 'acct-who' }, h('b', {}, app.me.user.name), h('small', {}, tl(app.me.roleName))) : null, icon('ChevronDown', { size: 15 }));
-  return h('div', { class: `acct ${up ? 'up' : ''}` }, btn, menu);
+      h('span', { class: 'acct-who' }, tl(app.me.roleName)), icon('ChevronDown', { size: 14 }));
+  return h('div', { class: 'acct' }, btn, menu);
 }
 
 export function periodControl(app: App) {
@@ -138,42 +138,43 @@ export function periodControl(app: App) {
 }
 
 /**
- * الهيكل: إطار عاجي هادئ (قائمة جانبية بأسماء واضحة على الكمبيوتر، وشريط علوي + شريط سفلي على الجوال)،
- * وورقة عمل فاتحة تحمل المحتوى. البرتقالي للبيانات والتحديد والإجراء فقط.
+ * الهيكل: تنقل جانبي هادئ، وشريط علوي مختصر بأماكن ثابتة (المسار أولًا، ثم اللغة والحساب)، ثم المحتوى.
+ * على الجوال: شريط علوي وشريط سفلي. `bare` للصفحات التي ترسم رأسها بنفسها (ملف السيارة).
  */
-export function shell(app: App, current: string, page: { title: string; sub?: string; hideTitle?: boolean; period?: boolean; back?: { href: string; label: string }; head?: Child; wide?: boolean }, ...content: Child[]) {
+export function shell(app: App, current: string, page: { title: string; sub?: string; bare?: boolean; hideTitle?: boolean; period?: boolean; back?: { href: string; label: string }; head?: Child; wide?: boolean }, ...content: Child[]) {
   const staff = app.me.kind !== 'DRIVER';
   const secs = sections(app);
   const home = staff ? '#/dashboard' : '#/driver';
-  const ws = tl({ ar: app.me.company.name, en: app.me.company.nameEn });
+  const logo = () => h('a', { href: home, class: 'side-brand', 'aria-label': t('مسار — الرئيسية', 'MASAR — home') }, brand(false));
   const side = staff ? h('aside', { class: 'side', 'aria-label': t('التنقل الرئيسي', 'Main navigation') },
-    h('a', { href: home, class: 'side-brand', 'aria-label': t('مسار — الرئيسية', 'MASAR — home') }, brand(false)),
-    h('div', { class: 'side-ws' }, h('span', {}, ws), app.isDemo ? demoTag() : null),
+    logo(),
     h('nav', { class: 'bar-nav', 'aria-label': t('الأقسام', 'Sections') },
       secs.map((s) => h('a', { href: s.hash, class: 'bar-link', 'aria-current': isActive(s.hash, current) ? 'page' : undefined },
-        icon(s.icon, { size: 17 }), h('span', {}, tl(s)),
+        icon(s.icon, { size: 16 }), h('span', {}, tl(s)),
         s.count ? h('em', { class: 'count', 'aria-label': t(`${s.count} يحتاج إجراء`, `${s.count} need action`) }, String(s.count)) : null))),
-    h('div', { class: 'side-foot' },
-      h('button', { type: 'button', class: 'side-lang', onclick: () => switchLang(app) }, icon('Languages', { size: 16 }), h('span', {}, t('English', 'العربية'))),
-      accountMenu(app, true))) : null;
+    h('p', { class: 'side-ws' }, tl({ ar: app.me.company.name, en: app.me.company.nameEn }))) : null;
 
-  const top = h('header', { class: 'mtop' },
-    h('a', { href: home, class: 'side-brand', 'aria-label': t('مسار — الرئيسية', 'MASAR — home') }, brand(false)),
-    h('div', { class: 'mtop-tools' },
-      app.isDemo ? h('span', { class: 'demo-dot', role: 'note', title: t('نسخة تجريبية — بيانات مصطنعة', 'Demo — synthetic data') }, h('i', { 'aria-hidden': 'true' }), t('تجريبي', 'Demo')) : null,
+  const section = secs.find((s) => isActive(s.hash, current));
+  const top = h('header', { class: 'top' },
+    h('div', { class: 'top-brand' }, logo()),
+    h('nav', { class: 'crumbs', 'aria-label': t('المسار', 'Breadcrumb') },
+      page.back ? [h('a', { href: page.back.href }, page.back.label), h('span', { class: 'sep', 'aria-hidden': 'true' }, '/')] : null,
+      h('span', { 'aria-current': 'page' }, page.back || !section ? page.title : tl(section))),
+    h('div', { class: 'top-tools' },
+      app.isDemo ? [demoTag(), h('span', { class: 'demo-dot', role: 'note' }, t('تجريبي', 'Demo'))] : null,
       h('button', { type: 'button', class: 'tb-btn', onclick: () => switchLang(app), 'aria-label': t('English', 'العربية') }, getLang() === 'ar' ? 'EN' : 'ع'),
       accountMenu(app)));
 
-  const head = h('div', { class: 'phead' },
-    h('div', { class: 'phead-t' },
-      page.back ? h('a', { class: 'back', href: page.back.href }, icon('ArrowLeft', { size: 15, cls: 'flip' }), page.back.label) : null,
+  const back = page.back ? h('a', { class: 'back', href: page.back.href }, icon('ArrowLeft', { size: 15, cls: 'flip' }), page.back.label) : null;
+  const head = page.bare ? back : h('div', { class: 'phead' },
+    h('div', { class: 'phead-t' }, back,
       h('h1', { class: page.hideTitle ? 'sr-only' : undefined }, page.title), page.sub ? h('p', { class: 'phead-sub' }, page.sub) : null),
     h('div', { class: 'phead-tools' }, page.head ?? null, page.period ? periodControl(app) : null));
 
   return h('div', { class: `app ${staff ? 'staff' : 'driver'}` },
     h('a', { class: 'skip', href: '#main', onclick: (e: Event) => { e.preventDefault(); document.getElementById('main')?.focus(); } }, t('تخطَّ إلى المحتوى', 'Skip to content')),
-    side, top,
-    h('div', { class: 'stage' },
+    side,
+    h('div', { class: 'stage' }, top,
       h('main', { id: 'main', tabindex: '-1', class: `page ${page.wide ? 'wide' : ''}` }, head, content)),
     tabbar(app, current, secs));
 }
