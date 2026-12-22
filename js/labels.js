@@ -8,7 +8,7 @@ export function fleetState(op, c) {
         return 'reserved';
     return 'available';
 }
-export const stateLabel = (s) => ({ working: t('تعمل', 'Working'), available: t('متاحة', 'Available'), reserved: t('بانتظار الاستلام', 'Awaiting pickup'), stopped: t('متوقفة', 'Stopped') })[s];
+export const stateLabel = (s) => ({ working: t('عاملة', 'Working'), available: t('متاحة', 'Available'), reserved: t('بانتظار الاستلام', 'Awaiting pickup'), stopped: t('متوقفة', 'Stopped') })[s];
 export function detailLabel(op, c) {
     if (op === 'IN_REPAIR')
         return t('قيد الإصلاح', 'In repair');
@@ -24,6 +24,8 @@ export function detailLabel(op, c) {
         return t('مع مندوب', 'With driver');
     return t('متاحة', 'Available');
 }
+/** الجاهزية التشغيلية وحدها، بلا خلط مع العهدة. */
+export const opLabel = (op) => ({ ACTIVE: t('صالحة للتشغيل', 'Roadworthy'), IN_REPAIR: t('قيد الإصلاح', 'In repair'), STOPPED: t('متوقفة', 'Stopped'), OUT_OF_SERVICE: t('خارج الخدمة', 'Out of service') }[op] ?? op);
 export const ordersLabel = (s) => ({ OK: t('مكتمل', 'Complete'), NO_ORDERS: t('لا طلبات في الفترة', 'No orders in period'), NO_REPORT: t('لا يوجد تقرير طلبات', 'No orders report'), INCOMPLETE: t('بيانات الطلبات ناقصة', 'Orders data incomplete') }[s] ?? s);
 export const serviceLabel = (s) => ({ PERIODIC_MAINTENANCE: t('الصيانة الدورية', 'Periodic maintenance'), BREAKDOWN_REPAIR: t('إصلاح الأعطال', 'Breakdown repair'), TIRES: t('الإطارات', 'Tyres'), INSURANCE: t('التأمين', 'Insurance'), ROADSIDE: t('المساعدة على الطريق', 'Roadside assistance'), REPLACEMENT: t('سيارة بديلة', 'Replacement car'), OTHER: t('أخرى', 'Other') }[s] ?? s);
 export const issueType = (s) => ({ BREAKDOWN: t('عطل', 'Breakdown'), PERIODIC: t('صيانة دورية', 'Periodic service'), ACCIDENT: t('حادث', 'Accident'), TIRES: t('إطارات', 'Tyres'), DAMAGE: t('ضرر', 'Damage'), OTHER: t('أخرى', 'Other') }[s] ?? s);

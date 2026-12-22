@@ -5,17 +5,8 @@ export const can = (app, perm) => app.me.perms.includes(perm);
 export function mark(size = 28) {
     return svg('svg', { width: size, height: size, viewBox: '0 0 32 32', class: 'mark', 'aria-hidden': 'true' }, svg('rect', { width: 32, height: 32, rx: 7, fill: '#FF4A1C' }), svg('path', { d: 'M9 25c0-6 14-5 14-11.5S16 7 16 7', fill: 'none', stroke: '#F2EEE3', 'stroke-width': 2.6, 'stroke-linecap': 'round' }), svg('circle', { cx: 16, cy: 7, r: 2.6, fill: '#0B0B0D' }), svg('circle', { cx: 9, cy: 25, r: 2.2, fill: '#F2EEE3' }));
 }
-export function brand(light = true) {
-    return h('div', { class: `brand ${light ? 'on-dark' : ''}` }, mark(28), h('div', { class: 'brand-words' }, h('b', {}, t('مسار', 'MASAR')), h('span', {}, 'by VIGIL')));
-}
-/* ---------- رسم سيارة جانبي (توضيحي) ---------- */
-export function carSide(opts = {}) {
-    const ink = 'var(--car-ink, var(--ink))';
-    return svg('svg', { viewBox: '0 0 360 132', class: `car-side ${opts.cls ?? ''}`, role: 'img', 'aria-label': t('رسم توضيحي لسيارة صغيرة', 'Illustration of a small car') }, svg('ellipse', { cx: 182, cy: 120, rx: 160, ry: 6, fill: 'rgba(11,11,13,.08)' }), svg('path', { d: 'M28 96c0-14 6-22 22-26l44-10c16-20 34-34 66-36h62c26 0 44 12 62 34l30 6c14 3 22 12 22 26v10c0 5-4 8-8 8H36c-5 0-8-3-8-8z', fill: 'var(--car-body)', stroke: ink, 'stroke-width': 3, 'stroke-linejoin': 'round' }), svg('path', { d: 'M108 60c14-17 30-28 54-29h22v29z', fill: 'var(--glass)', stroke: ink, 'stroke-width': 2.5, 'stroke-linejoin': 'round' }), svg('path', { d: 'M196 31h26c20 0 34 10 48 29h-74z', fill: 'var(--glass)', stroke: ink, 'stroke-width': 2.5, 'stroke-linejoin': 'round' }), svg('path', { d: 'M190 62v46M92 74h210', stroke: ink, 'stroke-width': 2, opacity: .35 }), svg('path', { d: 'M40 84h30M300 76h22', stroke: '#FF4A1C', 'stroke-width': 4, 'stroke-linecap': 'round' }), ...[92, 270].flatMap((cx) => [
-        svg('circle', { cx, cy: 106, r: 22, fill: ink }),
-        svg('circle', { cx, cy: 106, r: 10, fill: 'var(--car-hub)' }),
-        svg('circle', { cx, cy: 106, r: 3.5, fill: ink }),
-    ]));
+export function brand() {
+    return h('div', { class: 'brand' }, mark(28), h('div', { class: 'brand-words' }, h('b', {}, t('مسار', 'MASAR')), h('span', {}, 'by VIGIL')));
 }
 export function counts(app) {
     const d = app.dash;
@@ -56,7 +47,7 @@ export function demoTag() {
 }
 function switchLang(app) { setLang(getLang() === 'ar' ? 'en' : 'ar'); app.rerender(); }
 /* ---------- قائمة الحساب ---------- */
-function accountMenu(app, up = false) {
+function accountMenu(app) {
     const menu = h('div', { class: 'menu', role: 'menu', hidden: true }, h('div', { class: 'menu-who' }, h('b', {}, app.me.user.name), h('small', {}, tl(app.me.roleName), ' · ', tl({ ar: app.me.company.name, en: app.me.company.nameEn }))), h('button', { type: 'button', role: 'menuitem', class: 'menu-row', onclick: () => switchLang(app) }, icon('Languages'), t('English', 'العربية')), h('button', { type: 'button', role: 'menuitem', class: 'menu-row', onclick: app.logout }, icon('LogOut', { cls: 'flip' }), t('خروج', 'Sign out')));
     const btn = h('button', { type: 'button', class: 'acct-btn', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': t('الحساب', 'Account'),
         onclick: (e) => {
@@ -78,8 +69,8 @@ function accountMenu(app, up = false) {
                 };
                 setTimeout(() => { document.addEventListener('click', close); document.addEventListener('keydown', close); });
             }
-        } }, h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(app.me.user.name)), up ? h('span', { class: 'acct-who' }, h('b', {}, app.me.user.name), h('small', {}, tl(app.me.roleName))) : null, icon('ChevronDown', { size: 15 }));
-    return h('div', { class: `acct ${up ? 'up' : ''}` }, btn, menu);
+        } }, h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(app.me.user.name)), h('span', { class: 'acct-who' }, tl(app.me.roleName)), icon('ChevronDown', { size: 14 }));
+    return h('div', { class: 'acct' }, btn, menu);
 }
 export function periodControl(app) {
     const avail = app.backend.periods();
@@ -87,26 +78,37 @@ export function periodControl(app) {
     if (!cur)
         return null;
     if (avail) {
-        return h('div', { class: 'seg', role: 'group', 'aria-label': t('الفترة', 'Period') }, avail.map((p) => h('button', { type: 'button', 'aria-pressed': p.from === cur.from ? 'true' : 'false', onclick: () => app.setPeriod(p) }, fmtPeriod(p))));
+        return h('div', { class: 'period' }, icon('CalendarDays', { size: 16 }), h('div', { class: 'seg', role: 'group', 'aria-label': t('فترة التكلفة', 'Cost period') }, avail.map((p) => h('button', { type: 'button', 'aria-pressed': p.from === cur.from ? 'true' : 'false', onclick: () => app.setPeriod(p) }, fmtPeriod(p)))));
     }
-    const f = h('input', { type: 'date', value: cur.from, 'aria-label': t('من', 'From') });
-    const to = h('input', { type: 'date', value: cur.to, 'aria-label': t('إلى', 'To') });
-    return h('form', { class: 'seg dates', onsubmit: (e) => { e.preventDefault(); if (f.value && to.value && f.value <= to.value)
-            app.setPeriod({ from: f.value, to: to.value }); } }, icon('CalendarDays'), f, h('span', { 'aria-hidden': 'true' }, '–'), to, h('button', { type: 'submit' }, t('تطبيق', 'Apply')));
+    const field = (label, value) => { const i = h('input', { type: 'date', value, required: true, 'aria-describedby': 'per-err' }); return { i, el: h('label', { class: 'dfield' }, h('span', {}, label), i) }; };
+    const from = field(t('من', 'From'), cur.from), to = field(t('إلى', 'To'), cur.to);
+    const err = h('p', { class: 'ferr', id: 'per-err', role: 'alert' });
+    return h('form', { class: 'period-form', novalidate: true, onsubmit: (e) => {
+            e.preventDefault();
+            const bad = !from.i.value || !to.i.value ? t('اختر تاريخ البداية والنهاية.', 'Choose both dates.') : from.i.value > to.i.value ? t('تاريخ النهاية قبل البداية.', 'The end date is before the start.') : '';
+            err.textContent = bad;
+            to.i.setAttribute('aria-invalid', String(!!bad));
+            if (bad)
+                to.i.focus();
+            else
+                app.setPeriod({ from: from.i.value, to: to.i.value });
+        } }, from.el, to.el, h('button', { type: 'submit', class: 'btn sm' }, t('تطبيق', 'Apply')), err);
 }
 /**
- * الهيكل: إطار عاجي هادئ (قائمة جانبية بأسماء واضحة على الكمبيوتر، وشريط علوي + شريط سفلي على الجوال)،
- * وورقة عمل فاتحة تحمل المحتوى. البرتقالي للبيانات والتحديد والإجراء فقط.
+ * الهيكل: تنقل جانبي هادئ، وشريط علوي مختصر بأماكن ثابتة (المسار أولًا، ثم اللغة والحساب)، ثم المحتوى.
+ * على الجوال: شريط علوي وشريط سفلي. `bare` للصفحات التي ترسم رأسها بنفسها (ملف السيارة).
  */
 export function shell(app, current, page, ...content) {
     const staff = app.me.kind !== 'DRIVER';
     const secs = sections(app);
     const home = staff ? '#/dashboard' : '#/driver';
-    const ws = tl({ ar: app.me.company.name, en: app.me.company.nameEn });
-    const side = staff ? h('aside', { class: 'side', 'aria-label': t('التنقل الرئيسي', 'Main navigation') }, h('a', { href: home, class: 'side-brand', 'aria-label': t('مسار — الرئيسية', 'MASAR — home') }, brand(false)), h('div', { class: 'side-ws' }, h('span', {}, ws), app.isDemo ? demoTag() : null), h('nav', { class: 'bar-nav', 'aria-label': t('الأقسام', 'Sections') }, secs.map((s) => h('a', { href: s.hash, class: 'bar-link', 'aria-current': isActive(s.hash, current) ? 'page' : undefined }, icon(s.icon, { size: 17 }), h('span', {}, tl(s)), s.count ? h('em', { class: 'count', 'aria-label': t(`${s.count} يحتاج إجراء`, `${s.count} need action`) }, String(s.count)) : null))), h('div', { class: 'side-foot' }, h('button', { type: 'button', class: 'side-lang', onclick: () => switchLang(app) }, icon('Languages', { size: 16 }), h('span', {}, t('English', 'العربية'))), accountMenu(app, true))) : null;
-    const top = h('header', { class: 'mtop' }, h('a', { href: home, class: 'side-brand', 'aria-label': t('مسار — الرئيسية', 'MASAR — home') }, brand(false)), h('div', { class: 'mtop-tools' }, app.isDemo ? h('span', { class: 'demo-dot', role: 'note', title: t('نسخة تجريبية — بيانات مصطنعة', 'Demo — synthetic data') }, h('i', { 'aria-hidden': 'true' }), t('تجريبي', 'Demo')) : null, h('button', { type: 'button', class: 'tb-btn', onclick: () => switchLang(app), 'aria-label': t('English', 'العربية') }, getLang() === 'ar' ? 'EN' : 'ع'), accountMenu(app)));
-    const head = h('div', { class: 'phead' }, h('div', { class: 'phead-t' }, page.back ? h('a', { class: 'back', href: page.back.href }, icon('ArrowLeft', { size: 15, cls: 'flip' }), page.back.label) : null, h('h1', { class: page.hideTitle ? 'sr-only' : undefined }, page.title), page.sub ? h('p', { class: 'phead-sub' }, page.sub) : null), h('div', { class: 'phead-tools' }, page.head ?? null, page.period ? periodControl(app) : null));
-    return h('div', { class: `app ${staff ? 'staff' : 'driver'}` }, h('a', { class: 'skip', href: '#main', onclick: (e) => { e.preventDefault(); document.getElementById('main')?.focus(); } }, t('تخطَّ إلى المحتوى', 'Skip to content')), side, top, h('div', { class: 'stage' }, h('main', { id: 'main', tabindex: '-1', class: `page ${page.wide ? 'wide' : ''}` }, head, content)), tabbar(app, current, secs));
+    const logo = () => h('a', { href: home, class: 'side-brand', 'aria-label': t('مسار — الرئيسية', 'MASAR — home') }, brand());
+    const side = staff ? h('aside', { class: 'side', 'aria-label': t('التنقل الرئيسي', 'Main navigation') }, logo(), h('nav', { class: 'bar-nav', 'aria-label': t('الأقسام', 'Sections') }, secs.map((s) => h('a', { href: s.hash, class: 'bar-link', 'aria-current': isActive(s.hash, current) ? 'page' : undefined }, icon(s.icon, { size: 16 }), h('span', {}, tl(s)), s.count ? h('em', { class: 'count', 'aria-label': t(`${s.count} يحتاج إجراء`, `${s.count} need action`) }, String(s.count)) : null))), h('p', { class: 'side-ws' }, tl({ ar: app.me.company.name, en: app.me.company.nameEn }))) : null;
+    const section = secs.find((s) => isActive(s.hash, current));
+    const top = h('header', { class: 'top' }, h('div', { class: 'top-brand' }, logo()), h('nav', { class: 'crumbs', 'aria-label': t('المسار', 'Breadcrumb') }, page.back ? [h('a', { href: page.back.href }, page.back.label), h('span', { class: 'sep', 'aria-hidden': 'true' }, '/')] : null, h('span', { 'aria-current': 'page' }, page.back || !section ? page.title : tl(section))), h('div', { class: 'top-tools' }, app.isDemo ? [demoTag(), h('span', { class: 'demo-dot', role: 'note' }, t('تجريبي', 'Demo'))] : null, h('button', { type: 'button', class: 'tb-btn', onclick: () => switchLang(app), 'aria-label': t('English', 'العربية') }, getLang() === 'ar' ? 'EN' : 'ع'), accountMenu(app)));
+    const back = page.back ? h('a', { class: 'back', href: page.back.href }, icon('ArrowLeft', { size: 15, cls: 'flip' }), page.back.label) : null;
+    const head = page.bare ? back : h('div', { class: 'phead' }, h('div', { class: 'phead-t' }, back, h('h1', { class: page.hideTitle ? 'sr-only' : undefined }, page.title), page.sub ? h('p', { class: 'phead-sub' }, page.sub) : null), h('div', { class: 'phead-tools' }, page.head ?? null, page.period ? periodControl(app) : null));
+    return h('div', { class: `app ${staff ? 'staff' : 'driver'}` }, h('a', { class: 'skip', href: '#main', onclick: (e) => { e.preventDefault(); document.getElementById('main')?.focus(); } }, t('تخطَّ إلى المحتوى', 'Skip to content')), side, h('div', { class: 'stage' }, top, h('main', { id: 'main', tabindex: '-1', class: `page ${page.wide ? 'wide' : ''}` }, head, content)), tabbar(app, current, secs));
 }
 /* ---------- شريط الجوال السفلي ---------- */
 function tabbar(app, current, secs) {

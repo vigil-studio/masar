@@ -23,8 +23,11 @@ else
     location.hash = hash; }
 window.addEventListener('hashchange', () => void render());
 const home = (kind) => (kind === 'DRIVER' ? '#/driver' : '#/dashboard');
-function loading() {
-    return h('div', { class: 'loading', role: 'status', 'aria-label': t('جارٍ التحميل', 'Loading') }, h('span'), h('span'), h('span'));
+/** هيكل تحميل بنفس تكوين الصفحة، فلا يقفز المحتوى عند وصول البيانات. */
+function loading(a) {
+    const bars = (n) => Array.from({ length: n }, () => h('i'));
+    const body = h('div', { class: 'skel', role: 'status', 'aria-label': t('جارٍ التحميل', 'Loading') }, h('i', { class: 'sk-t' }), h('div', { class: 'home-grid' }, h('div', { class: 'col' }, h('div', { class: 'panel-x' }, bars(3)), h('div', { class: 'panel-x' }, bars(4))), h('div', { class: 'panel-x' }, bars(7))));
+    return a ? shell(a, location.hash, { title: t('جارٍ التحميل', 'Loading'), bare: true }, body) : h('div', { class: 'page' }, body);
 }
 function errorView(e) {
     const err = e instanceof ApiError ? e : new ApiError(0, 'ERR', 'حدث خطأ غير متوقع.', 'Unexpected error.');
@@ -50,10 +53,14 @@ async function render() {
             return;
         }
         if (!app) {
+            if (!root.firstElementChild || root.querySelector('.login'))
+                root.replaceChildren(loading(null));
             await backend.ready();
             const me = await backend.me();
             viewsKey = '';
-            app = { backend, isDemo, me, period, dash: null, views: null, approvalsCount: null, query: new URLSearchParams(), go, rerender: () => void render(),
+            const at = backend.generatedAt ? new Date(await backend.generatedAt()) : new Date();
+            const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(at);
+            app = { backend, isDemo, me, today, period, dash: null, views: null, approvalsCount: null, query: new URLSearchParams(), go, rerender: () => void render(),
                 setPeriod: (p) => { period = p; app.period = p; void render(); },
                 logout: () => { backend.logout(); app = null; go('#/login'); } };
         }
@@ -61,7 +68,7 @@ async function render() {
         a.query = new URLSearchParams(qs ?? '');
         const staff = a.me.kind !== 'DRIVER';
         if (!root.querySelector('.app'))
-            root.replaceChildren(loading());
+            root.replaceChildren(loading(a));
         else
             root.querySelector('.page')?.setAttribute('aria-busy', 'true');
         let view;
