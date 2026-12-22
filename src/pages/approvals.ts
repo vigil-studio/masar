@@ -62,7 +62,7 @@ function pendingView(app: App, a: Approvals) {
     if (!rows.find((e) => e.id === selected)) selected = rows[0]?.id ?? null;
     list.replaceChildren(...(rows.length ? rows.map((e) => h('button', { type: 'button', role: 'option', class: `ap-item ${e.overrun ? 'overrun' : ''}`, 'aria-selected': e.id === selected ? 'true' : 'false',
       onclick: () => { selected = e.id; sessionStorage.setItem('masar-ap', String(e.id)); history.replaceState(null, '', `#/expenses?e=${e.id}`); drawList(); drawDetail(true); } },
-      h('div', { class: 'ap-l' }, h('b', {}, tl(e.category), e.vehicle ? h('span', { class: 'v-chip' }, e.vehicle) : null), h('small', {}, `${day(e.serviceStart)}${e.serviceEnd !== e.serviceStart ? ' – ' + day(e.serviceEnd) : ''}`)),
+      h('div', { class: 'ap-l' }, h('b', {}, tl(e.category), e.vehicle ? h('span', { class: 'v-chip plate sm' }, h('b', { dir: 'ltr' }, e.vehicle)) : null), h('small', {}, `${day(e.serviceStart)}${e.serviceEnd !== e.serviceStart ? ' – ' + day(e.serviceEnd) : ''}`)),
       h('div', { class: 'ap-r' }, h('b', {}, money(e.total)), e.overrun ? h('small', { class: 'warn-t' }, icon('TriangleAlert', { size: 13 }), t('فوق التقدير', 'Over estimate')) : e.hasDocument === false ? h('small', { class: 'muted' }, t('بلا مستند', 'No document')) : null)))
       : [h('div', { class: 'empty' }, icon('CircleCheck'), h('p', {}, t('لا شيء هنا.', 'Nothing here.')))]));
   }

@@ -2,7 +2,7 @@ import type { Approvals, VehicleView } from '../api.js';
 import { h, icon } from '../dom.js';
 import { cur, dateTime, day, money, num, period as fmtPeriod, prose, t, tl } from '../i18n.js';
 import { basisLabel, custodyLabel, detailLabel, fleetState, issueType, ordersLabel, serviceLabel } from '../labels.js';
-import { carSide, initials, shell, type App } from '../shell.js';
+import { initials, shell, type App } from '../shell.js';
 import { empty, parts } from './common.js';
 
 type Tab = 'overview' | 'contract' | 'custody' | 'issues' | 'expenses';
@@ -16,22 +16,22 @@ export function vehiclePage(app: App, v: VehicleView, ap: Approvals | null) {
 
   const head = h('section', { class: `vh st-${st}`, 'aria-labelledby': 'vh-num' },
     h('div', { class: 'vh-id' },
-      h('b', { class: 'vh-num', id: 'vh-num', 'aria-label': t(`السيارة ${v.vehicle.code}`, `Vehicle ${v.vehicle.code}`) }, v.vehicle.code),
+      h('span', { class: `plate xl st-${st}` }, h('b', { dir: 'ltr' }, v.vehicle.code)),
       h('div', { class: 'vh-meta' },
-        h('span', { class: 'plate-tag', dir: 'ltr' }, v.vehicle.plate),
-        h('span', {}, `${v.vehicle.make} ${v.vehicle.model} · ${v.vehicle.year}`),
-        h('span', { class: 'v-state' }, h('i', { class: 'dot', 'aria-hidden': 'true' }), detailLabel(v.vehicle.opStatus, v.custody)))),
+        h('h2', { id: 'vh-num', class: 'vh-title' }, `${v.vehicle.make} ${v.vehicle.model}`, h('span', { class: 'vh-year' }, String(v.vehicle.year))),
+        h('p', {}, h('span', { class: 'plate-txt', dir: 'ltr' }, v.vehicle.plate), h('span', {}, v.vehicle.ownership === 'OWNED' ? t('مملوكة', 'Owned') : t('مستأجرة', 'Rented')),
+          h('span', { class: `pill st-${st}` }, h('i', { class: 'dot', 'aria-hidden': 'true' }), detailLabel(v.vehicle.opStatus, v.custody))))),
     h('div', { class: 'vh-driver' },
       h('span', { class: 'vh-k' }, t('المندوب', 'Driver')),
-      v.custody ? h('div', { class: 'person' }, h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(v.custody.driver)), h('div', {}, h('b', {}, v.custody.driver), h('small', { dir: 'ltr' }, v.custody.driverCode ?? '')))
-        : h('p', { class: 'none' }, t('بلا مندوب', 'Unassigned'))),
+      v.custody ? h('div', { class: 'person' }, h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(v.custody.driver)), h('div', {}, h('b', {}, v.custody.driver), h('small', {}, h('bdi', {}, v.custody.driverCode ?? ''), ' · ', custodyLabel(v.custody.status))))
+        : h('p', { class: 'none' }, t('بلا مندوب الآن', 'No driver now'))),
     c ? h('div', { class: 'vh-cost', 'data-testid': 'per-order' },
       h('span', { class: 'sr-only' }, t('تكلفة السيارة لكل طلب، قبل أجور المناديب، شامل الضريبة', 'Vehicle cost per order, before driver pay, VAT included')),
       c.perOrder !== null
-        ? [h('span', { class: 'vh-k' }, t('لكل طلب', 'Per order')), h('b', { class: 'vh-po' }, money(c.perOrder), h('small', {}, ` ${cur()}`)),
-           h('span', { class: 'vh-eq' }, h('b', {}, money(c.net)), ` ${cur()} ÷ `, h('b', {}, num(c.orders.matched)), t(' طلب', ' orders'))]
-        : [h('span', { class: 'vh-k' }, t('صافي التكلفة', 'Net cost')), h('b', { class: 'vh-po' }, money(c.net), h('small', {}, ` ${cur()}`)),
-           h('span', { class: 'vh-eq' }, icon('Info', { size: 14 }), t('لا تُحسب تكلفة الطلب: ', 'No cost per order: '), ordersLabel(c.orders.status))],
+        ? [h('span', { class: 'vh-k' }, t('تكلفة الطلب', 'Cost per order')), h('b', { class: 'vh-po' }, money(c.perOrder), h('small', {}, cur())),
+           h('span', { class: 'vh-eq' }, h('bdi', {}, money(c.net)), ` ${cur()} ÷ `, h('bdi', {}, num(c.orders.matched)), t(' طلب مطابق', ' matched orders'))]
+        : [h('span', { class: 'vh-k' }, t('صافي التكلفة', 'Net cost')), h('b', { class: 'vh-po' }, money(c.net), h('small', {}, cur())),
+           h('span', { class: 'vh-eq' }, icon('Info', { size: 14 }), t('تكلفة الطلب غير متاحة: ', 'No cost per order: '), ordersLabel(c.orders.status))],
       h('small', { class: 'vh-note' }, t('شامل الضريبة · قبل أجور المناديب · المعتمد فقط', 'VAT incl. · before driver pay · approved only'))) : null);
 
   const tabs: { id: Tab; ar: string; en: string; n?: number; ok: boolean }[] = [
@@ -77,17 +77,18 @@ function overview(v: VehicleView) {
   const open = (v.issues ?? []).filter((i) => i.stage.kind === 'OPEN' || i.stage.kind === 'WORKING');
   return h('div', { class: 'ov' },
     c ? h('section', { class: 'blk', 'aria-labelledby': 'ov-c' },
-      h('div', { class: 'blk-h' }, h('h2', { id: 'ov-c' }, t('التكلفة المعتمدة', 'Approved cost')), h('span', { class: 'muted' }, fmtPeriod(v))),
+      h('div', { class: 'blk-h' }, h('h2', { id: 'ov-c' }, t('التكلفة المعتمدة', 'Approved cost'), h('span', { class: 'muted' }, fmtPeriod(v))),
+        h('a', { class: 'more', href: `#/vehicles/${v.vehicle.id}?tab=expenses` }, t('المصادر', 'Sources'), icon('ChevronRight', { size: 15, cls: 'flip' }))),
       bars(c),
       c.orders.reasons.length ? h('ul', { class: 'reasons' }, c.orders.reasons.map((r) => h('li', {}, prose(tl(r))))) : null) : null,
     h('section', { class: 'blk ov-side', 'aria-label': t('حقائق سريعة', 'Quick facts') },
       h('dl', { class: 'stat' },
-        h('dt', {}, t('العداد', 'Odometer')), h('dd', {}, v.odometer ? [h('b', {}, num(v.odometer.value)), ` ${t('كم', 'km')}`, h('small', {}, dateTime(v.odometer.at))] : '—'),
-        k ? [h('dt', {}, t('حد العقد', 'Contract limit')), h('dd', {}, k.kmLimit ? [h('b', {}, num(k.kmLimit)), ` ${t('كم', 'km')} `, h('small', {}, k.kmLimitScope === 'PER_MONTH' ? t('شهريًا', 'per month') : t('للعقد', 'for the contract'))] : '—')] : null,
-        k ? [h('dt', {}, t('نهاية العقد', 'Contract ends')), h('dd', {}, h('b', {}, day(k.endDate)))] : null,
-        v.issues ? [h('dt', {}, t('بلاغات مفتوحة', 'Open issues')), h('dd', {}, h('b', {}, num(open.length)))] : null,
-        h('dt', {}, t('الملكية', 'Ownership')), h('dd', {}, v.vehicle.ownership === 'OWNED' ? t('مملوكة', 'Owned') : t('مستأجرة', 'Rented'))),
-      h('figure', { class: 'ov-art' }, carSide(), h('figcaption', {}, t('رسم توضيحي', 'Illustration')))));
+        h('div', {}, h('dt', {}, t('العداد', 'Odometer')), h('dd', {}, v.odometer ? [h('b', {}, num(v.odometer.value)), ` ${t('كم', 'km')}`, h('small', {}, dateTime(v.odometer.at))] : '—')),
+        k ? h('div', {}, h('dt', {}, t('حد العقد', 'Contract limit')), h('dd', {}, k.kmLimit ? [h('b', {}, num(k.kmLimit)), ` ${t('كم', 'km')} `, h('small', {}, k.kmLimitScope === 'PER_MONTH' ? t('شهريًا', 'per month') : t('للعقد', 'for the contract'))] : '—')) : null,
+        k ? h('div', {}, h('dt', {}, t('نهاية العقد', 'Contract ends')), h('dd', {}, h('b', {}, day(k.endDate)))) : null,
+        v.issues ? h('div', {}, h('dt', {}, t('بلاغات مفتوحة', 'Open issues')), h('dd', { class: open.length ? 'hot' : '' }, h('b', {}, num(open.length)))) : null,
+        h('div', {}, h('dt', {}, t('الملكية', 'Ownership')), h('dd', {}, v.vehicle.ownership === 'OWNED' ? t('مملوكة', 'Owned') : t('مستأجرة', 'Rented')))),
+      ));
 }
 
 function bars(c: NonNullable<VehicleView['cost']>) {
@@ -98,8 +99,8 @@ function bars(c: NonNullable<VehicleView['cost']>) {
       h('span', { class: 'bar-t' }, h('span', { class: 'bar-f', style: `inline-size:${gross ? Math.max((p.v / gross) * 100, p.v ? 1.5 : 0) : 0}%` })),
       h('b', { class: 'bar-v' }, money(p.v)), h('span', { class: 'bar-p' }, gross ? `${Math.round((p.v / gross) * 100)}%` : '—')))),
     h('dl', { class: 'cnet' },
-      c.settlements ? [h('dt', {}, t('تسويات مخصومة', 'Settlements deducted')), h('dd', { class: 'neg' }, '−' + money(c.settlements))] : null,
-      h('dt', { class: 'tot' }, t('الصافي', 'Net')), h('dd', { class: 'tot' }, money(c.net), h('small', {}, ` ${cur()}`))),
+      c.settlements ? h('div', {}, h('dt', {}, t('تسويات مخصومة', 'Settlements deducted')), h('dd', { class: 'neg' }, '−' + money(c.settlements))) : null,
+      h('div', { class: 'tot' }, h('dt', {}, t('الصافي المعتمد', 'Approved net')), h('dd', {}, money(c.net), h('small', {}, ` ${cur()}`)))),
     c.pending.count ? h('p', { class: 'pend' }, icon('Clock', { size: 15 }), t(`${num(c.pending.count)} مصروف بانتظار الاعتماد غير محسوب · `, `${num(c.pending.count)} pending, not counted · `), h('b', {}, `${money(c.pending.amount)} ${cur()}`)) : null);
 }
 

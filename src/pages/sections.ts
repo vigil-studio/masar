@@ -1,12 +1,12 @@
 import type { Dashboard, VehicleView } from '../api.js';
 import { h } from '../dom.js';
-import { cur, day, money, num, t } from '../i18n.js';
+import { cur, day, money, num, t, tl } from '../i18n.js';
 import { basisLabel, ordersLabel } from '../labels.js';
 import { shell, type App } from '../shell.js';
 import { empty } from './common.js';
 import { issueRows } from './vehicle.js';
 
-const vlink = (id: number, code: string, tab?: string) => h('a', { class: 'v-chip', href: `#/vehicles/${id}${tab ? '?tab=' + tab : ''}` }, code);
+const vlink = (id: number, code: string, tab?: string) => h('a', { class: 'v-chip plate sm', href: `#/vehicles/${id}${tab ? '?tab=' + tab : ''}`, 'aria-label': t(`السيارة ${code}`, `Vehicle ${code}`) }, h('b', { dir: 'ltr' }, code));
 
 /* ---------- العقود: عقد واحد لكل سطر، مع سياراته ونهايته ---------- */
 export function contractsPage(app: App) {
@@ -18,17 +18,27 @@ export function contractsPage(app: App) {
   const today = new Date().toISOString().slice(0, 10);
   const daysLeft = (end: string) => Math.round((Date.parse(end) - Date.parse(today)) / 86_400_000);
   const list = [...map.values()].sort((a, b) => a.k.endDate.localeCompare(b.k.endDate));
-  return shell(app, '#/contracts', { title: t('العقود', 'Contracts'), period: true },
-    list.length ? h('div', { class: 'rows' },
-      h('div', { class: 'row rhead ct', 'aria-hidden': 'true' }, h('span', {}, t('العقد', 'Contract')), h('span', {}, t('السيارات', 'Vehicles')), h('span', {}, t('الإيجار', 'Rent')), h('span', {}, t('ينتهي', 'Ends'))),
-      list.map(({ k, cars }) => {
-        const left = daysLeft(k.endDate);
-        return h('div', { class: `row ct ${left <= 30 ? 'soon' : ''}` },
-          h('div', { class: 'r-main' }, h('b', { dir: 'ltr' }, k.number), h('small', {}, k.office)),
-          h('div', { class: 'r-cars' }, cars.map((c) => vlink(c.id, c.code, 'contract'))),
-          h('div', {}, h('b', {}, money(k.rentAmount)), h('small', {}, ` ${cur()} ${basisLabel(k.pricingBasis)}`)),
-          h('div', { class: 'r-end' }, h('b', {}, day(k.endDate)), h('small', {}, left < 0 ? t('منتهٍ', 'Ended') : t(`بعد ${num(left)} يوم`, `in ${num(left)} days`))));
-      })) : empty(t('لا عقود في هذه الفترة.', 'No contracts in this period.'), 'FileText'));
+  const soon = list.filter(({ k }) => daysLeft(k.endDate) <= 30);
+  const later = list.filter(({ k }) => daysLeft(k.endDate) > 30);
+  const row = ({ k, cars }: (typeof list)[number]) => {
+    const left = daysLeft(k.endDate);
+    const span = Math.max(Date.parse(k.endDate) - Date.parse(k.startDate), 1);
+    const done = Math.min(100, Math.max(0, ((Date.parse(today) - Date.parse(k.startDate)) / span) * 100));
+    return h('div', { class: `row ct ${left <= 30 ? 'soon' : ''}` },
+      h('div', { class: 'r-main' }, h('b', { dir: 'ltr' }, k.number), h('small', {}, k.office)),
+      h('div', { class: 'r-cars' }, cars.map((c) => vlink(c.id, c.code, 'contract'))),
+      h('div', { class: 'r-rent' }, h('b', {}, money(k.rentAmount)), h('small', {}, `${cur()} ${basisLabel(k.pricingBasis)}`)),
+      h('div', { class: 'r-term' },
+        h('div', { class: 'term-l' }, h('span', {}, day(k.startDate)), h('b', {}, day(k.endDate))),
+        h('span', { class: 'term', role: 'img', 'aria-label': t(`مضى ${Math.round(done)}٪ من مدة العقد`, `${Math.round(done)}% of the term elapsed`) }, h('i', { style: `inline-size:${done}%` })),
+        h('small', { class: 'r-left' }, left < 0 ? t('منتهٍ', 'Ended') : left === 0 ? t('ينتهي اليوم', 'Ends today') : t(`باقي ${num(left)} يوم`, `${num(left)} days left`))));
+  };
+  const head = h('div', { class: 'row rhead ct', 'aria-hidden': 'true' }, h('span', {}, t('العقد', 'Contract')), h('span', {}, t('السيارات', 'Vehicles')), h('span', {}, t('الإيجار', 'Rent')), h('span', {}, t('المدة', 'Term')));
+  return shell(app, '#/contracts', { title: t('العقود', 'Contracts'), sub: list.length ? t(`${num(list.length)} عقود · الأقرب انتهاءً أولًا`, `${num(list.length)} contracts · ending soonest first`) : undefined, period: true },
+    list.length ? h('div', { class: 'rows ct-rows' },
+      soon.length ? [h('h2', { class: 'grp' }, t('تنتهي خلال 30 يومًا', 'Ending within 30 days'), h('span', { class: 'n' }, num(soon.length))), head, soon.map(row)] : null,
+      later.length ? [h('h2', { class: 'grp' }, t('سارية', 'Running'), h('span', { class: 'n' }, num(later.length))), soon.length ? null : head, later.map(row)] : null)
+      : empty(t('لا عقود في هذه الفترة.', 'No contracts in this period.'), 'FileText'));
 }
 
 /* ---------- البلاغات: المفتوحة أولًا، مع رابط السيارة ---------- */
@@ -46,7 +56,16 @@ export function issuesPage(app: App) {
       onclick: () => { f = k; history.replaceState(null, '', k === 'open' ? '#/issues' : `#/issues?f=${k}`); draw(); } },
       k === 'open' ? t('مفتوحة', 'Open') : k === 'closed' ? t('مغلقة', 'Closed') : t('الكل', 'All'), h('b', {}, num(n[k])))));
     const rows = all.filter((i) => f === 'all' || (f === 'open') === isOpen(i.stage.kind));
-    box.replaceChildren(rows.length ? h('section', { class: 'blk' }, issueRows(rows, (i) => vlink((i as typeof all[number]).car.id, (i as typeof all[number]).car.code, 'issues')))
+    const stages: string[] = [];
+    const kr = (k: string) => ({ OPEN: 0, WORKING: 1, CLOSED: 2, CANCELLED: 3 } as Record<string, number>)[k] ?? 4;
+    for (const i of [...rows].sort((a, b) => kr(a.stage.kind) - kr(b.stage.kind))) if (!stages.includes(tl(i.stage))) stages.push(tl(i.stage));
+    const car = (i: NonNullable<VehicleView['issues']>[number]) => vlink((i as typeof all[number]).car.id, (i as typeof all[number]).car.code, 'issues');
+    box.replaceChildren(rows.length ? h('div', { class: 'iss-groups' }, stages.map((sname) => {
+      const g = rows.filter((i) => tl(i.stage) === sname);
+      return h('section', { class: `iss-group k-${g[0].stage.kind.toLowerCase()}`, 'aria-label': sname },
+        h('h2', { class: 'grp' }, h('i', { class: 'dot', 'aria-hidden': 'true' }), sname, h('span', { class: 'n' }, num(g.length))),
+        issueRows(g, car));
+    }))
       : empty(f === 'open' ? t('لا بلاغات مفتوحة.', 'No open issues.') : t('لا بلاغات.', 'No issues.')));
     box.classList.remove('swap'); void box.offsetWidth; box.classList.add('swap');
   };

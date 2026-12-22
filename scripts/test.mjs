@@ -110,7 +110,7 @@ try {
     assert(head.includes('12') && head.includes('مندوب') && head.includes('قبل أجور المناديب'), 'header');
     assert((await p.locator('[role=tabpanel]').count()) === 1, 'one panel');
     let main = await p.locator('main').innerText();
-    assert(main.includes('رسم توضيحي') && !main.includes('الخدمات المشمولة') && !main.includes('سجل العهد'), 'overview only');
+    assert(main.includes('التكلفة المعتمدة') && !main.includes('الخدمات المشمولة') && !main.includes('سجل العهد'), 'overview only');
     await p.getByRole('tab', { name: 'العقد' }).click();
     main = await p.locator('main').innerText();
     assert(main.includes('الخدمات المشمولة') && !main.includes('سجل العهد'), 'contract tab');
