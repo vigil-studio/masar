@@ -37,7 +37,7 @@ export function homePage(app: App, d: Dashboard) {
       tasks.length > 3 ? h('a', { class: 'link', href: '#/tasks' }, t(`عرض الكل (${num(tasks.length)})`, `View all (${num(tasks.length)})`)) : null),
     tasks.length ? taskList(tasks.slice(0, 3)) : empty(t('لا شيء ينتظر الآن.', 'Nothing waiting right now.')));
 
-  return shell(app, '#/dashboard', { title: t('ملخص الأسطول', 'Fleet summary'), period: true },
+  return shell(app, '#/dashboard', { title: t('ملخص الأسطول', 'Fleet summary'), period: true, cls: 's2 s2-home' },
     h('div', { class: `home-grid ${d.totals ? '' : 'solo'}` }, h('div', { class: 'col' }, now, todo), d.totals ? costPanel(app, d) : null));
 }
 

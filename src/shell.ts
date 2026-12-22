@@ -127,11 +127,14 @@ export function periodControl(app: App) {
   } }, from.el, to.el, h('button', { type: 'submit', class: 'btn sm' }, t('تطبيق', 'Apply')), err);
 }
 
+/** رابط الرجوع داخل الصفحة: يظهر على الجوال فقط، وعلى الكمبيوتر مكانه الشريط العلوي. */
+export const backLink = (b: { href: string; label: string }) => h('a', { class: 'back', href: b.href }, icon('ArrowLeft', { size: 15, cls: 'flip' }), b.label);
+
 /**
  * الهيكل: تنقل جانبي هادئ، وشريط علوي مختصر بأماكن ثابتة (المسار أولًا، ثم اللغة والحساب)، ثم المحتوى.
  * على الجوال: شريط علوي وشريط سفلي. `bare` للصفحات التي ترسم رأسها بنفسها (ملف السيارة).
  */
-export function shell(app: App, current: string, page: { title: string; sub?: string; bare?: boolean; hideTitle?: boolean; period?: boolean; back?: { href: string; label: string }; head?: Child; wide?: boolean }, ...content: Child[]) {
+export function shell(app: App, current: string, page: { title: string; sub?: string; cls?: string; bare?: boolean; hideTitle?: boolean; period?: boolean; back?: { href: string; label: string }; head?: Child; wide?: boolean }, ...content: Child[]) {
   const staff = app.me.kind !== 'DRIVER';
   const secs = sections(app);
   const home = staff ? '#/dashboard' : '#/driver';
@@ -148,15 +151,17 @@ export function shell(app: App, current: string, page: { title: string; sub?: st
   const top = h('header', { class: 'top' },
     h('div', { class: 'top-brand' }, logo()),
     h('nav', { class: 'crumbs', 'aria-label': t('المسار', 'Breadcrumb') },
-      page.back ? [h('a', { href: page.back.href }, page.back.label), h('span', { class: 'sep', 'aria-hidden': 'true' }, '/')] : null,
-      h('span', { 'aria-current': 'page' }, page.back || !section ? page.title : tl(section))),
+      // ملف السيارة يحمل عنوانه في رأسه: الشريط العلوي رابط رجوع فقط
+      page.bare && page.back ? h('a', { href: page.back.href, class: 'crumb-back' }, icon('ArrowLeft', { size: 15, cls: 'flip' }), page.back.label) : [
+        page.back ? [h('a', { href: page.back.href }, page.back.label), h('span', { class: 'sep', 'aria-hidden': 'true' }, '/')] : null,
+        h('span', { 'aria-current': 'page' }, page.back || !section ? page.title : tl(section))]),
     h('div', { class: 'top-tools' },
       app.isDemo ? [demoTag(), h('span', { class: 'demo-dot', role: 'note' }, t('تجريبي', 'Demo'))] : null,
       h('button', { type: 'button', class: 'tb-btn', onclick: () => switchLang(app), 'aria-label': t('English', 'العربية') }, getLang() === 'ar' ? 'EN' : 'ع'),
       accountMenu(app)));
 
-  const back = page.back ? h('a', { class: 'back', href: page.back.href }, icon('ArrowLeft', { size: 15, cls: 'flip' }), page.back.label) : null;
-  const head = page.bare ? back : h('div', { class: 'phead' },
+  const back = page.back ? backLink(page.back) : null;
+  const head = page.bare ? null : h('div', { class: 'phead' },
     h('div', { class: 'phead-t' }, back,
       h('h1', { class: page.hideTitle ? 'sr-only' : undefined }, page.title), page.sub ? h('p', { class: 'phead-sub' }, page.sub) : null),
     h('div', { class: 'phead-tools' }, page.head ?? null, page.period ? periodControl(app) : null));
@@ -165,7 +170,7 @@ export function shell(app: App, current: string, page: { title: string; sub?: st
     h('a', { class: 'skip', href: '#main', onclick: (e: Event) => { e.preventDefault(); document.getElementById('main')?.focus(); } }, t('تخطَّ إلى المحتوى', 'Skip to content')),
     side,
     h('div', { class: 'stage' }, top,
-      h('main', { id: 'main', tabindex: '-1', class: `page ${page.wide ? 'wide' : ''}` }, head, content)),
+      h('main', { id: 'main', tabindex: '-1', class: `page ${page.wide ? 'wide' : ''} ${page.cls ?? ''}` }, head, content)),
     tabbar(app, current, secs));
 }
 
@@ -198,11 +203,13 @@ function sheet(app: App, rest: Section[], current: string) {
 export function drawer(label: string, body: Child, onClose?: () => void) {
   document.querySelector('.drawer-wrap')?.remove();
   const prev = document.activeElement as HTMLElement | null;
-  const close = () => { wrap.classList.remove('open'); setTimeout(() => wrap.remove(), 220); onClose?.(); prev?.focus?.(); };
+  const esc = (e: KeyboardEvent) => { if (!wrap.isConnected) document.removeEventListener('keydown', esc); else if (e.key === 'Escape') close(); };
+  const close = () => { document.removeEventListener('keydown', esc); wrap.classList.remove('open'); setTimeout(() => wrap.remove(), 220); onClose?.(); prev?.focus?.(); };
   const panel = h('aside', { class: 'drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': label, tabindex: '-1' },
     h('button', { type: 'button', class: 'drawer-x', onclick: close, 'aria-label': t('إغلاق', 'Close') }, icon('X')), body);
   const wrap = h('div', { class: 'drawer-wrap', onclick: (e: Event) => { if (e.target === wrap) close(); } }, panel);
-  wrap.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Escape') close(); });
+  // على المستند: يعمل Escape حتى قبل وصول التركيز إلى اللوحة
+  document.addEventListener('keydown', esc);
   document.body.append(wrap);
   requestAnimationFrame(() => { wrap.classList.add('open'); panel.focus(); });
   return { close, panel };

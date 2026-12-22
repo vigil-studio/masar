@@ -20,6 +20,8 @@ const ME = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'
 export function day(d: string) { const [y, m, dd] = d.slice(0, 10).split('-').map(Number); return lang === 'ar' ? `${dd} ${MA[m - 1]} ${y}` : `${ME[m - 1]} ${dd}, ${y}`; }
 /** نص من الخادم قد يحوي تواريخ ISO: نعرضها بصيغة مقروءة حتى لا تنكسر في الاتجاه */
 export const prose = (s: string) => s.replace(/\(?(\d{4}-\d{2}-\d{2})\)?/g, (_m, d: string) => day(d));
+/** معدود عربي سليم: واحد، اثنان، 3–10 جمع، وما فوقها مفرد */
+export const countAr = (n: number, one: string, two: string, few: string, many: string) => (n === 1 ? one : n === 2 ? two : `${num(n)} ${n % 100 >= 3 && n % 100 <= 10 ? few : many}`);
 /** عدد + كلمة "سيارة" بصيغة صحيحة */
 export function cars(n: number) {
   if (lang === 'en') return `${num(n)} ${n === 1 ? 'vehicle' : 'vehicles'}`;

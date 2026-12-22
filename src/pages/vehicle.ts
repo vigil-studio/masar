@@ -1,8 +1,8 @@
 import type { Approvals, VehicleView } from '../api.js';
 import { h, icon, type Child } from '../dom.js';
-import { cur, day, money, num, period as fmtPeriod, prose, t, tl } from '../i18n.js';
+import { countAr, cur, day, money, num, period as fmtPeriod, prose, t, tl } from '../i18n.js';
 import { basisLabel, custodyLabel, issueType, opLabel, ordersLabel, serviceLabel } from '../labels.js';
-import { periodControl, shell, type App } from '../shell.js';
+import { backLink, periodControl, shell, type App } from '../shell.js';
 import { breakdown, empty, parts, pendingNote } from './common.js';
 
 const dot = () => h('span', { class: 'sep', 'aria-hidden': 'true' }, '·');
@@ -21,7 +21,7 @@ export function vehiclePage(app: App, v: VehicleView, ap: Approvals | null) {
   const head = h('header', { class: 'vh' },
     h('h1', {}, t(`السيارة ${v.vehicle.code}`, `Vehicle ${v.vehicle.code}`)),
     h('p', { class: 'vh-sub' }, h('bdi', {}, `${v.vehicle.make} ${v.vehicle.model} ${v.vehicle.year}`), dot(), h('bdi', { class: 'vh-plate' }, v.vehicle.plate), dot(), h('span', {}, v.vehicle.ownership === 'OWNED' ? t('مملوكة', 'Owned') : t('مستأجرة', 'Rented'))),
-    h('dl', { class: 'panel-x vh-facts' },
+    h('dl', { class: 'vh-facts' },
       fact(t('الحالة التشغيلية', 'Operational status'), [h('i', { class: 'dot', 'aria-hidden': 'true' }), opLabel(v.vehicle.opStatus)], openIssues ? t(`بلاغات مفتوحة: ${num(openIssues)}`, `Open issues: ${num(openIssues)}`) : v.issues ? t('لا بلاغات مفتوحة', 'No open issues') : null, v.vehicle.opStatus === 'ACTIVE' ? 'st-working' : 'st-stopped'),
       fact(t('المندوب والعهدة', 'Driver and custody'), v.custody ? v.custody.driver : t('بلا مندوب', 'No driver'), v.custody ? [custodyLabel(v.custody.status), v.custody.driverCode ? [' · ', h('bdi', {}, v.custody.driverCode)] : null] : t('لا عهدة مفتوحة', 'No open custody')),
       fact(t('العداد', 'Odometer'), v.odometer ? `${num(v.odometer.value)} ${t('كم', 'km')}` : '—', v.odometer ? t(`قراءة ${day(v.odometer.at)}`, `Read ${day(v.odometer.at)}`) : t('لا قراءة مسجلة', 'No reading')),
@@ -38,6 +38,14 @@ export function vehiclePage(app: App, v: VehicleView, ap: Approvals | null) {
   let cur_: Tab = (ok.find((x) => x.id === app.query.get('tab'))?.id) ?? 'overview';
   const panel = h('div', { class: 'tabpanel', role: 'tabpanel', id: 'v-panel', tabindex: '0' });
   const bar = h('div', { class: 'tabs', role: 'tablist', 'aria-label': t('أقسام ملف السيارة', 'Vehicle profile sections') });
+  const btns = ok.map((x, i) => h('button', { type: 'button', role: 'tab', id: `tab-${x.id}`, 'aria-controls': 'v-panel',
+    onclick: () => select(x.id),
+    onkeydown: (e: Event) => {
+      const k = (e as KeyboardEvent).key; const rtl = document.dir === 'rtl';
+      const step = k === 'ArrowLeft' ? (rtl ? 1 : -1) : k === 'ArrowRight' ? (rtl ? -1 : 1) : 0;
+      if (step) { e.preventDefault(); select(ok[(i + step + ok.length) % ok.length].id, true); }
+    } }, tl(x), x.n ? h('em', { class: 'count' }, num(x.n)) : null));
+  bar.append(...btns);
   const render = {
     overview: () => overview(app, v, href), contract: () => contractTab(v), custody: () => custodyTab(v),
     issues: () => issuesTab(v), expenses: () => expensesTab(app, v, mine),
@@ -47,22 +55,18 @@ export function vehiclePage(app: App, v: VehicleView, ap: Approvals | null) {
     const qs = new URLSearchParams(app.query); if (id === 'overview') qs.delete('tab'); else qs.set('tab', id);
     history.replaceState(null, '', `#/vehicles/${v.vehicle.id}${qs.toString() ? '?' + qs : ''}`);
     app.query = qs;
-    bar.replaceChildren(...ok.map((x, i) => h('button', { type: 'button', role: 'tab', id: `tab-${x.id}`, 'aria-selected': x.id === id ? 'true' : 'false', 'aria-controls': 'v-panel', tabindex: x.id === id ? '0' : '-1',
-      onclick: () => select(x.id),
-      onkeydown: (e: Event) => {
-        const k = (e as KeyboardEvent).key; const rtl = document.dir === 'rtl';
-        const step = k === 'ArrowLeft' ? (rtl ? 1 : -1) : k === 'ArrowRight' ? (rtl ? -1 : 1) : 0;
-        if (step) { e.preventDefault(); select(ok[(i + step + ok.length) % ok.length].id, true); }
-      } }, tl(x), x.n ? h('em', { class: 'count' }, num(x.n)) : null)));
+    // الأزرار ثابتة وتتغير حالتها فقط، فينتقل المؤشر بحركته
+    btns.forEach((b, i) => { const on = ok[i].id === id; b.setAttribute('aria-selected', String(on)); b.setAttribute('tabindex', on ? '0' : '-1'); });
     panel.setAttribute('aria-labelledby', `tab-${id}`);
     panel.replaceChildren(render[id]());
     panel.classList.remove('swap'); void panel.offsetWidth; panel.classList.add('swap');
     if (focus) (bar.querySelector('[aria-selected=true]') as HTMLElement)?.focus();
   }
   select(cur_);
+  const back = { href: '#/vehicles', label: t('الأسطول', 'Fleet') };
 
-  return shell(app, `#/vehicles/${v.vehicle.id}`, { title: t(`السيارة ${v.vehicle.code}`, `Vehicle ${v.vehicle.code}`), bare: true, back: { href: '#/vehicles', label: t('الأسطول', 'Fleet') } },
-    head, bar, panel);
+  return shell(app, `#/vehicles/${v.vehicle.id}`, { title: t(`السيارة ${v.vehicle.code}`, `Vehicle ${v.vehicle.code}`), bare: true, cls: 's2 s2-car', back },
+    h('div', { class: 'band' }, backLink(back), head, bar), panel);
 }
 
 function overview(app: App, v: VehicleView, href: (id: Tab) => string) {
@@ -121,7 +125,7 @@ function custodyTab(v: VehicleView) {
   const now = hist.find((x) => !x.endAt);
   return h('div', { class: 'ov' },
     h('section', { class: 'panel-x', 'aria-labelledby': 'hs-t' },
-      h('div', { class: 'px-h' }, h('h2', { id: 'hs-t' }, t('سجل العهد', 'Custody history')), h('span', { class: 'px-sub' }, t(`${num(hist.length)} عهدة`, `${num(hist.length)} records`))),
+      h('div', { class: 'px-h' }, h('h2', { id: 'hs-t' }, t('سجل العهد', 'Custody history')), h('span', { class: 'px-sub' }, t(countAr(hist.length, 'عهدة واحدة', 'عهدتان', 'عهد', 'عهدة'), hist.length === 1 ? '1 record' : `${num(hist.length)} records`))),
       hist.length ? h('ol', { class: 'cust' }, hist.map((x) => h('li', { class: x.endAt ? '' : 'now' },
         h('div', {}, h('b', {}, x.driver), x.driverCode ? h('small', {}, h('bdi', {}, x.driverCode)) : null),
         h('span', {}, custodyLabel(x.status)),

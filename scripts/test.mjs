@@ -106,6 +106,14 @@ try {
     assert((await p.locator('.drawer').innerText()).includes('الملف الكامل'), 'quick summary');
     await p.keyboard.press('Escape'); await sleep(300);
     await p.locator('.view-toggle button', { hasText: 'قائمة' }).click();
+    // Escape يغلق الملخص حتى لو ضُغط قبل وصول التركيز إليه
+    await p.evaluate(() => new MutationObserver((_, o) => { if (document.querySelector('.drawer-wrap')) { o.disconnect(); (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); } }).observe(document.body, { childList: true }));
+    await rows().first().locator('.v-id').click(); await sleep(500);
+    assert((await p.locator('.drawer-wrap').count()) === 0, 'early Escape left the summary open');
+    // بعد فتح الملف الكامل، Escape لا يعيد المستخدم إلى الأسطول
+    await rows().first().locator('.v-id').click(); await p.locator('.drawer a', { hasText: 'الملف الكامل' }).click(); await p.waitForURL(/#\/vehicles\/\d+/);
+    await p.keyboard.press('Escape'); await sleep(200);
+    assert(/#\/vehicles\/\d+/.test(p.url()), 'stale Escape handler changed the page');
     return `${all} cars; mid-size ${ys.length}; stopped ${st}; map ${all} pins; drawer ok`;
   });
   await step('demo owner: car 12 (Nov) via quick summary: header 1,200 / 400 = 3.00, tabs one at a time', async () => {

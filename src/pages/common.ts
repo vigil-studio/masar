@@ -1,6 +1,6 @@
 import type { Cost, Dashboard } from '../api.js';
 import { h, icon, type Child } from '../dom.js';
-import { cur, money, num, prose, t, tl } from '../i18n.js';
+import { countAr, cur, money, num, prose, t, tl } from '../i18n.js';
 import type { IconName } from '../icons.js';
 import type { App } from '../shell.js';
 
@@ -74,7 +74,7 @@ export function tasksOf(app: App, d: Dashboard): Task[] {
   const car = (id: number | null) => { const v = id ? d.vehicles.find((x) => x.id === id) : undefined; return v ? `${t('السيارة', 'Vehicle')} ${v.code}` : undefined; };
   const p = d.totals?.pending;
   if (app.me.kind === 'OWNER' && app.approvalsCount) out.push({ sev: 'high', kind: 'APPROVAL', icon: 'ClipboardCheck', href: '#/expenses', act: t('مراجعة', 'Review'),
-    text: t(`${num(app.approvalsCount)} مصروف بانتظار اعتمادك`, `${num(app.approvalsCount)} expenses awaiting your approval`),
+    text: t(`${countAr(app.approvalsCount, 'مصروف واحد', 'مصروفان', 'مصاريف', 'مصروفًا')} بانتظار اعتمادك`, `${num(app.approvalsCount)} ${app.approvalsCount === 1 ? 'expense' : 'expenses'} awaiting your approval`),
     meta: p && p.count === app.approvalsCount ? t(`بقيمة ${money(p.amount)} ${cur()}`, `Worth ${money(p.amount)} ${cur()}`) : undefined });
   for (const v of d.vehicles.filter((x) => x.custody?.status === 'RETURN_REQUESTED'))
     out.push({ sev: 'high', kind: 'RETURN', icon: 'Undo2', href: `#/vehicles/${v.id}?tab=custody`, act: t('فتح العهدة', 'Open custody'),
