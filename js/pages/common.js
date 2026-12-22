@@ -1,5 +1,5 @@
 import { h, icon } from '../dom.js';
-import { cur, money, num, prose, t, tl } from '../i18n.js';
+import { countAr, cur, money, num, prose, t, tl } from '../i18n.js';
 export function sumCosts(d) {
     const s = { rent: 0, fuel: 0, repair: 0, other: 0, settlements: 0 };
     for (const v of d.vehicles)
@@ -61,7 +61,7 @@ export function tasksOf(app, d) {
     const p = d.totals?.pending;
     if (app.me.kind === 'OWNER' && app.approvalsCount)
         out.push({ sev: 'high', kind: 'APPROVAL', icon: 'ClipboardCheck', href: '#/expenses', act: t('مراجعة', 'Review'),
-            text: t(`${num(app.approvalsCount)} مصروف بانتظار اعتمادك`, `${num(app.approvalsCount)} expenses awaiting your approval`),
+            text: t(`${countAr(app.approvalsCount, 'مصروف واحد', 'مصروفان', 'مصاريف', 'مصروفًا')} بانتظار اعتمادك`, `${num(app.approvalsCount)} ${app.approvalsCount === 1 ? 'expense' : 'expenses'} awaiting your approval`),
             meta: p && p.count === app.approvalsCount ? t(`بقيمة ${money(p.amount)} ${cur()}`, `Worth ${money(p.amount)} ${cur()}`) : undefined });
     for (const v of d.vehicles.filter((x) => x.custody?.status === 'RETURN_REQUESTED'))
         out.push({ sev: 'high', kind: 'RETURN', icon: 'Undo2', href: `#/vehicles/${v.id}?tab=custody`, act: t('فتح العهدة', 'Open custody'),

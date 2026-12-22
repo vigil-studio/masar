@@ -20,7 +20,7 @@ export function homePage(app, d) {
         h('span', { class: 'kfoot-why' }, t('، مسندة لمندوب لم يستلمها بعد', ', assigned but not picked up yet'))] : t('، كلها ضمن الحالات الثلاث', ', all in the three states'), '.'));
     const tasks = tasksOf(app, d);
     const todo = h('section', { class: 'panel-x todo', 'aria-labelledby': 'td-t' }, h('div', { class: 'px-h' }, h('h2', { id: 'td-t' }, t('يحتاج إجراء', 'Needs action')), tasks.length > 3 ? h('a', { class: 'link', href: '#/tasks' }, t(`عرض الكل (${num(tasks.length)})`, `View all (${num(tasks.length)})`)) : null), tasks.length ? taskList(tasks.slice(0, 3)) : empty(t('لا شيء ينتظر الآن.', 'Nothing waiting right now.')));
-    return shell(app, '#/dashboard', { title: t('ملخص الأسطول', 'Fleet summary'), period: true }, h('div', { class: `home-grid ${d.totals ? '' : 'solo'}` }, h('div', { class: 'col' }, now, todo), d.totals ? costPanel(app, d) : null));
+    return shell(app, '#/dashboard', { title: t('ملخص الأسطول', 'Fleet summary'), period: true, cls: 's2 s2-home' }, h('div', { class: `home-grid ${d.totals ? '' : 'solo'}` }, h('div', { class: 'col' }, now, todo), d.totals ? costPanel(app, d) : null));
 }
 /** مساحة التكلفة: الصافي أولًا، ثم من أين جاء حسب البند أو حسب السيارة. كل سطر يفتح تفصيله. */
 function costPanel(app, d) {
