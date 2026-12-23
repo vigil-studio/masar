@@ -1,7 +1,7 @@
 import { h, icon } from '../dom.js';
 import { dateTime, day, num, t, tl } from '../i18n.js';
 import { custodyLabel, issueType } from '../labels.js';
-import { needsServer, shell, toast } from '../shell.js';
+import { can, needsServer, shell, toast } from '../shell.js';
 /** خطأ يظهر تحت الحقل نفسه، ويُربط به لقارئ الشاشة. */
 function fieldError(id, input) {
     const el = h('p', { class: 'ferr', id, role: 'alert' });
@@ -19,7 +19,7 @@ function fieldError(id, input) {
 export function driverHomePage(app, d) {
     const c = d.custody;
     const first = app.me.user.name.replace(/\(.*?\)/g, '').trim();
-    const car = c ? h('section', { class: `panel-x d-car cs-${c.status.toLowerCase()}`, 'aria-labelledby': 'd-car-t' }, h('div', { class: 'd-car-top' }, h('h2', { id: 'd-car-t' }, t('السيارة ', 'Vehicle '), h('span', { class: 'd-num', 'data-testid': 'my-car' }, c.vehicle.code)), h('span', { class: 'd-st' }, h('i', { class: 'dot', 'aria-hidden': 'true' }), custodyLabel(c.status))), h('p', { class: 'd-sub' }, h('bdi', {}, `${c.vehicle.make} ${c.vehicle.model}`), ' · ', h('bdi', { class: 'vh-plate' }, c.vehicle.plate)), h('button', { type: 'button', class: 'btn primary block d-act primary', onclick: () => app.go('#/driver/report') }, icon('Wrench', { size: 18 }), t('رفع بلاغ', 'Report an issue')))
+    const car = c ? h('section', { class: `panel-x d-car cs-${c.status.toLowerCase()}`, 'aria-labelledby': 'd-car-t' }, h('div', { class: 'd-car-top' }, h('h2', { id: 'd-car-t' }, t('السيارة ', 'Vehicle '), h('span', { class: 'd-num', 'data-testid': 'my-car' }, c.vehicle.code)), h('span', { class: 'd-st' }, h('i', { class: 'dot', 'aria-hidden': 'true' }), custodyLabel(c.status))), h('p', { class: 'd-sub' }, h('bdi', {}, `${c.vehicle.make} ${c.vehicle.model}`), ' · ', h('bdi', { class: 'vh-plate' }, c.vehicle.plate)), h('button', { type: 'button', class: 'btn primary block d-act primary', onclick: () => app.go('#/driver/report') }, icon('Wrench', { size: 18 }), t('رفع بلاغ', 'Report an issue')), can(app, 'driver.accidents') && c.status === 'ACTIVE' ? h('a', { class: 'btn block d-act2', href: '#/driver/accidents/new' }, icon('TriangleAlert', { size: 18 }), t('تسجيل حادث', 'Report an accident')) : null)
         : h('section', { class: 'panel-x' }, h('div', { class: 'empty' }, h('p', {}, t('لا توجد سيارة بعهدتك الآن.', 'No car in your custody right now.'))));
     const odoIn = h('input', { id: 'odo-in', inputmode: 'numeric', autocomplete: 'off', dir: 'ltr' });
     const err = fieldError('odo-err', odoIn);
@@ -47,7 +47,7 @@ export function driverIssuesPage(app, d) {
 }
 /** نموذج بلاغ قصير: نوع، وصف، صور، هل تصلح للاستخدام. */
 export function driverReportPage(app, d) {
-    const types = ['BREAKDOWN', 'TIRES', 'ACCIDENT', 'DAMAGE', 'PERIODIC', 'OTHER'];
+    const types = ['BREAKDOWN', 'TIRES', 'DAMAGE', 'PERIODIC', 'OTHER'];
     let type = 'BREAKDOWN';
     const typeRow = h('div', { class: 'type-grid', role: 'radiogroup', 'aria-labelledby': 'ty-l' });
     const drawTypes = (focus = false) => {

@@ -77,6 +77,13 @@ export function tasksOf(app, d) {
             text: m ? m[1].replace('day(s)', 'days') : text.replace(/^(السيارة|Vehicle)\s+\S+?[:：]\s*/, ''),
             icon: a.kind === 'UNUSABLE' ? 'TriangleAlert' : a.kind === 'CONTRACT_END' ? 'FileText' : a.kind === 'ODOMETER_STALE' || a.kind === 'KM_LIMIT' ? 'Gauge' : 'CarFront' });
     }
+    const at = d.attention;
+    if (at?.accidents)
+        out.push({ sev: 'mid', kind: 'ACCIDENT', icon: 'TriangleAlert', href: '#/accidents', act: t('عرض الحوادث', 'View accidents'), text: t(`${countAr(at.accidents, 'حادث مفتوح', 'حادثان مفتوحان', 'حوادث مفتوحة', 'حادثًا مفتوحًا')}`, `${num(at.accidents)} open ${at.accidents === 1 ? 'accident' : 'accidents'}`) });
+    if (at?.documents?.expired)
+        out.push({ sev: 'high', kind: 'DOCUMENT', icon: 'FolderOpen', href: '#/documents?status=EXPIRED', act: t('عرض الوثائق', 'View documents'), text: t(countAr(at.documents.expired, 'وثيقة منتهية', 'وثيقتان منتهيتان', 'وثائق منتهية', 'وثيقة منتهية'), `${num(at.documents.expired)} expired ${at.documents.expired === 1 ? 'document' : 'documents'}`) });
+    if (at?.documents?.expiring)
+        out.push({ sev: 'mid', kind: 'DOCUMENT', icon: 'FolderOpen', href: '#/documents?status=EXPIRING', act: t('عرض الوثائق', 'View documents'), text: t(countAr(at.documents.expiring, 'وثيقة قريبة الانتهاء', 'وثيقتان قريبتا الانتهاء', 'وثائق قريبة الانتهاء', 'وثيقة قريبة الانتهاء'), `${num(at.documents.expiring)} ${at.documents.expiring === 1 ? 'document' : 'documents'} expiring soon`) });
     return out.sort((x, y) => rank(x.sev) - rank(y.sev));
 }
 /** صفوف مهام: وصف، سياقه، وزر باسمه. الاعتماد وحده بلون الإجراء الأساسي. */

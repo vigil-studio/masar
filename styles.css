@@ -893,3 +893,39 @@ html[dir='rtl'] .switch input:checked + .track::after { transform: translateX(-1
   .stage { padding: 0; }
   .page { border: 0; padding: 0; }
 }
+
+/* ---------- الحوادث والوثائق والربط ---------- */
+.tn-ok { --st: var(--ok); } .tn-warn { --st: var(--warn); } .tn-bad { --st: var(--bad); } .tn-hot { --st: var(--accent); } .tn-info { --st: var(--faint); }
+.px-text { padding: 0 24px 18px; color: var(--ink-2); white-space: pre-line; }
+.fo-list { margin: 0; padding: 0; list-style: none; }
+.fo-list li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 6px 28px; padding: 15px 24px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; transition: background-color 150ms ease; }
+.fo-list.dc li { grid-template-columns: minmax(0, 1fr) minmax(0, 220px) minmax(0, 220px); }
+.fo-list small, .fields dd small { display: block; font-size: 14px; color: var(--mute); }
+.fo-main p { color: var(--ink-2); }
+.fo-amt { min-inline-size: 110px; text-align: end; }
+.fo-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 24px; align-items: start; }
+.fo-tab { display: grid; gap: 16px; }
+.fo-note { font-size: 14px; color: var(--mute); }
+.fo-warn { margin-bottom: 20px; padding: 12px 16px; border-radius: 8px; background: var(--warn-t); color: var(--ink-2); }
+.driver-wrap .fo-warn { margin: 0; }
+.fo-need { margin: 6px 0 0; padding-inline-start: 18px; }
+.fo-more { border-top: 1px solid var(--line); }
+.fo-more > summary { padding: 13px 24px; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+.fo-old { padding-top: 6px; } .fo-old > b { padding-inline: 24px; font-size: 14px; }
+.fo-form { display: grid; gap: 16px; padding: 4px 24px 22px; }
+.fo-form .btn { justify-self: start; }
+.fo-date { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 8px; }
+.fo-form select, .fo-form input:not([type='file']), .report-form input[type='datetime-local'], .report-form .fld > input:not([type='file']) { inline-size: 100%; min-inline-size: 0; block-size: 44px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--sheet); color: var(--ink); font: inherit; font-size: 15px; }
+.fo-form input[type='file'], .report-form input[type='file']:not(.sr-only) { inline-size: 100%; padding: 12px; border: 1px dashed var(--faint); border-radius: 8px; font-size: 14px; }
+.files { margin: 0; padding: 0; list-style: none; } .files .link { padding: 0; border: 0; background: none; cursor: pointer; overflow-wrap: anywhere; }
+.files small { display: inline !important; }
+.tl { margin: 0; padding: 0 24px 20px; list-style: none; }
+.tl li { padding: 10px 0; border-top: 1px solid var(--line); } .tl b, .tl small { display: block; } .tl b { font-weight: 600; } .tl p { color: var(--ink-2); } .tl small { font-size: 14px; color: var(--mute); }
+.pager { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 14px 24px; border-top: 1px solid var(--line); font-size: 14px; color: var(--mute); }
+.d-act2 { margin-top: 10px; block-size: 48px; }
+@media (hover: hover) { .fo-list.ac li:hover, .fo-list.dc li:hover { background: var(--soft); } }
+@media (max-width: 760px) {
+  .fo-list li, .fo-list.dc li { grid-template-columns: minmax(0, 1fr) auto; padding-inline: 16px; }
+  .fo-side { text-align: end; } .fo-amt, .fo-exp { grid-column: 1 / -1; text-align: start; }
+  .px-text, .fo-form, .tl { padding-inline: 16px; } .fo-more > summary, .fo-old > b { padding-inline: 16px; }
+}

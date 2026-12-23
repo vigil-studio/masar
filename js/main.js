@@ -4,6 +4,7 @@ import { applyLang, t, tl } from './i18n.js';
 import { expensesPage } from './pages/approvals.js';
 import { driverHomePage, driverIssuesPage, driverReportPage } from './pages/driver.js';
 import { fleetPage } from './pages/fleet.js';
+import { accidentPage, accidentsPage, documentsPage, driverAccidentNewPage, driverAccidentPage, driverAccidentsPage, integrationsPage } from './pages/fleetops.js';
 import { homePage, tasksPage } from './pages/home.js';
 import { loginPage } from './pages/login.js';
 import { contractsPage, issuesPage, reportsPage } from './pages/sections.js';
@@ -72,7 +73,7 @@ async function render() {
         else
             root.querySelector('.page')?.setAttribute('aria-busy', 'true');
         let view;
-        const m = /^#\/vehicles\/(\d+)$/.exec(path);
+        const m = /^#\/vehicles\/(\d+)$/.exec(path), ac = /^#\/accidents\/(\d+)$/.exec(path), da = /^#\/driver\/accidents\/(\d+)$/.exec(path);
         if (staff) {
             // اللوحة + ملفات السيارات للفترة (للعدّادات والعقود والبلاغات). الصلاحيات يطبّقها الخادم.
             const d = await backend.dashboard(period ?? undefined);
@@ -81,7 +82,7 @@ async function render() {
             a.dash = d;
             const key = `${d.from}_${d.to}`;
             if (viewsKey !== key) {
-                a.views = await Promise.all(d.vehicles.map((v) => backend.vehicle(v.id, period)));
+                a.views = await backend.vehicles(period);
                 viewsKey = key;
             }
             if (a.me.kind === 'OWNER' && a.approvalsCount === null)
@@ -92,8 +93,20 @@ async function render() {
                 view = tasksPage(a, d);
             else if (path === '#/vehicles' && can(a, 'vehicles.view'))
                 view = fleetPage(a, d);
-            else if (m)
-                view = vehiclePage(a, await backend.vehicle(Number(m[1]), period), a.me.kind === 'OWNER' ? await backend.approvals() : null);
+            else if (m) {
+                const id = Number(m[1]);
+                const [v, ap, acc, docs] = await Promise.all([backend.vehicle(id, period), a.me.kind === 'OWNER' ? backend.approvals() : null,
+                    can(a, 'accidents.view') ? backend.accidents(new URLSearchParams({ vehicle: String(id) })) : null, can(a, 'documents.view') ? backend.vehicleDocuments(id) : null]);
+                view = vehiclePage(a, v, ap, acc, docs);
+            }
+            else if (path === '#/accidents' && can(a, 'accidents.view'))
+                view = accidentsPage(a, await backend.accidents(a.query));
+            else if (ac && can(a, 'accidents.view'))
+                view = accidentPage(a, await backend.accident(Number(ac[1])));
+            else if (path === '#/documents' && can(a, 'documents.view'))
+                view = documentsPage(a, await backend.documents(a.query));
+            else if (path === '#/integrations' && can(a, 'integrations.view'))
+                view = integrationsPage(a, await backend.integrations());
             else if (path === '#/contracts' && can(a, 'contracts.view'))
                 view = contractsPage(a);
             else if (path === '#/issues' && (can(a, 'issues.view') || can(a, 'issues.manage')))
@@ -117,6 +130,12 @@ async function render() {
                 view = driverReportPage(a, d);
             else if (path === '#/driver/issues')
                 view = driverIssuesPage(a, d);
+            else if (path === '#/driver/accidents' && can(a, 'driver.accidents'))
+                view = driverAccidentsPage(a, await backend.accidents(a.query), d);
+            else if (path === '#/driver/accidents/new' && can(a, 'driver.accidents'))
+                view = driverAccidentNewPage(a, d);
+            else if (da && can(a, 'driver.accidents'))
+                view = driverAccidentPage(a, await backend.accident(Number(da[1])));
             else
                 return go('#/driver');
         }

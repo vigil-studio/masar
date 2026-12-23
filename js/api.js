@@ -74,7 +74,7 @@ export class DemoBackend {
         return s.roles.owner.approvals;
     }
     async decide() {
-        throw new ApiError(503, 'DEMO_READONLY', 'الاعتماد يتم في الخادم الخاص، وهو غير متصل في هذا العرض التجريبي.', 'Approval runs on the private server, which is not connected in this demo.');
+        throw new ApiError(503, 'DEMO_READONLY', 'هذا الإجراء يتم في الخادم، وهو غير متصل في هذا العرض التجريبي.', 'This action runs on the server, which is not connected in this demo.');
     }
     async driverHome() {
         const s = await this.data();
@@ -82,6 +82,34 @@ export class DemoBackend {
             throw forbidden();
         return s.roles.driver.home;
     }
+    async vehicles(p) { const d = await this.dashboard(p); return Promise.all(d.vehicles.map((v) => this.vehicle(v.id, p))); }
+    /** التصفية هنا على اللقطة فقط لأنها صغيرة. في وضع API التصفية والصفحات في الخادم. */
+    async fleet() { const s = await this.data(), r = this.role(); if (r === 'driver')
+        throw forbidden(); return s.roles[r].fleet; }
+    async accidents(q) {
+        const s = await this.data(), src = s.roles[this.role()].fleet.accidents, needle = (q.get('q') ?? '').trim().replace(/^#/, ''), v = Number(q.get('vehicle')) || 0;
+        const base = src.items.filter((a) => (!v || a.vehicle.id === v) && (!needle || [a.number, a.vehicle.code, a.vehicle.plate, a.place, a.driver ?? ''].join(' ').includes(needle)));
+        const items = base.filter((a) => !q.get('status') || a.status === q.get('status'));
+        return { items, page: 1, pages: 1, total: items.length, counts: Object.fromEntries(Object.keys(src.counts).map((k) => [k, base.filter((a) => a.status === k).length])) };
+    }
+    async accident(id) {
+        const a = (await this.data()).roles[this.role()].fleet.accident[id];
+        if (!a)
+            throw new ApiError(404, 'NOT_FOUND', 'غير موجود في العرض.', 'Not in the demo data.');
+        return a;
+    }
+    async documents(q) {
+        const src = (await this.fleet()).documents, needle = (q.get('q') ?? '').trim().toLowerCase();
+        const base = src.items.filter((d) => (!q.get('type') || d.type === q.get('type')) && (!needle || `${d.code} ${d.plate}`.toLowerCase().includes(needle)));
+        const items = base.filter((d) => !q.get('status') || d.status === q.get('status'));
+        return { items, page: 1, pages: 1, total: items.length, counts: Object.fromEntries(Object.keys(src.counts).map((k) => [k, base.filter((d) => d.status === k).length])) };
+    }
+    async vehicleDocuments(id) { return (await this.fleet()).vehicleDocuments[id]; }
+    async integrations() { return (await this.fleet()).integrations; }
+    file() { return this.decide(); }
+    newAccident() { return this.decide(); }
+    accidentStatus() { return this.decide(); }
+    uploadDocument() { return this.decide(); }
 }
 /* ---------------- الخادم الفعلي ---------------- */
 const TOKEN_KEY = 'masar-token';
@@ -93,12 +121,12 @@ export class HttpBackend {
     }
     periods() { return null; }
     async ready() { }
-    async call(path, init = {}) {
+    async call(path, init = {}, blob = false) {
         const h = new Headers(init.headers);
         const tok = sessionStorage.getItem(TOKEN_KEY);
         if (tok)
             h.set('Authorization', `Bearer ${tok}`);
-        if (init.body)
+        if (init.body && !(init.body instanceof FormData))
             h.set('Content-Type', 'application/json');
         let r;
         try {
@@ -107,6 +135,8 @@ export class HttpBackend {
         catch {
             throw new ApiError(0, 'NETWORK', 'تعذر الاتصال بالخادم.', 'Could not reach the server.');
         }
+        if (blob && r.ok)
+            return (await r.blob());
         const body = await r.json().catch(() => ({}));
         if (!r.ok) {
             const e = body.error;
@@ -132,4 +162,14 @@ export class HttpBackend {
         return this.call(`/approvals/expenses/${id}`, { method: 'POST', body: JSON.stringify({ decision, note, acknowledgeOverrun }) });
     }
     driverHome() { return this.call('/driver/home'); }
+    async vehicles(p) { return (await this.call(`/vehicles?from=${p.from}&to=${p.to}`)).items; }
+    accidents(q) { return this.call(`/accidents?${q}`); }
+    accident(id) { return this.call(`/accidents/${id}`); }
+    documents(q) { return this.call(`/documents?${q}`); }
+    vehicleDocuments(id) { return this.call(`/vehicles/${id}/documents`); }
+    integrations() { return this.call('/integrations'); }
+    file(id) { return this.call(`/files/${id}`, {}, true); }
+    newAccident(f) { return this.call('/accidents', { method: 'POST', body: f }); }
+    accidentStatus(id, status, note) { return this.call(`/accidents/${id}/status`, { method: 'POST', body: JSON.stringify({ status, note }) }); }
+    uploadDocument(f) { return this.call('/documents', { method: 'POST', body: f }); }
 }
