@@ -81,7 +81,8 @@ async function render() {
             a.period = period;
             a.dash = d;
             const key = `${d.from}_${d.to}`;
-            if (viewsKey !== key) {
+            // التحميل الأول قد يتداخل مع انتقال سريع فينشأ app جديد بلا ملفات، فلا يكفي المفتاح وحده
+            if (!a.views || viewsKey !== key) {
                 a.views = await backend.vehicles(period);
                 viewsKey = key;
             }
