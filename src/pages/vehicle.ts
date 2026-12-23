@@ -1,15 +1,16 @@
-import type { Approvals, VehicleView } from '../api.js';
+import type { Accidents, Approvals, VehicleDocs, VehicleView } from '../api.js';
 import { h, icon, type Child } from '../dom.js';
 import { countAr, cur, day, money, num, period as fmtPeriod, prose, t, tl } from '../i18n.js';
 import { basisLabel, custodyLabel, issueType, opLabel, ordersLabel, serviceLabel } from '../labels.js';
 import { backLink, periodControl, shell, type App } from '../shell.js';
+import { accidentRows, documentsTab } from './fleetops.js';
 import { breakdown, empty, parts, pendingNote } from './common.js';
 
 const dot = () => h('span', { class: 'sep', 'aria-hidden': 'true' }, '·');
-type Tab = 'overview' | 'contract' | 'custody' | 'issues' | 'expenses';
+type Tab = 'overview' | 'contract' | 'custody' | 'issues' | 'accidents' | 'expenses' | 'documents';
 
 /** ملف السيارة: رأس (الرقم والحالة والمندوب) + ملخص تكلفة موجز، والتفاصيل في تبويبات تُعرض واحدًا واحدًا. */
-export function vehiclePage(app: App, v: VehicleView, ap: Approvals | null) {
+export function vehiclePage(app: App, v: VehicleView, ap: Approvals | null, acc: Accidents | null = null, docs: VehicleDocs | null = null) {
   const c = v.cost;
   const openIssues = (v.issues ?? []).filter((i) => i.stage.kind === 'OPEN' || i.stage.kind === 'WORKING').length;
   const mine = (ap?.expenses ?? []).filter((e) => e.vehicle === v.vehicle.code);
@@ -32,7 +33,9 @@ export function vehiclePage(app: App, v: VehicleView, ap: Approvals | null) {
     { id: 'contract', ar: 'العقد', en: 'Contract', ok: v.contract !== undefined },
     { id: 'custody', ar: 'العهد', en: 'Custody', ok: true },
     { id: 'issues', ar: 'البلاغات', en: 'Issues', n: openIssues, ok: v.issues !== undefined && v.issues !== null },
+    { id: 'accidents', ar: 'الحوادث', en: 'Accidents', n: acc?.items.filter((x) => x.status !== 'CLOSED').length, ok: !!acc },
     { id: 'expenses', ar: 'المصاريف', en: 'Expenses', n: mine.length, ok: !!c },
+    { id: 'documents', ar: 'الوثائق', en: 'Documents', n: docs?.types.filter((x) => x.current && ['EXPIRED', 'EXPIRING'].includes(x.current.status)).length, ok: !!docs },
   ];
   const ok = tabs.filter((x) => x.ok);
   let cur_: Tab = (ok.find((x) => x.id === app.query.get('tab'))?.id) ?? 'overview';
@@ -48,7 +51,9 @@ export function vehiclePage(app: App, v: VehicleView, ap: Approvals | null) {
   bar.append(...btns);
   const render = {
     overview: () => overview(app, v, href), contract: () => contractTab(v), custody: () => custodyTab(v),
-    issues: () => issuesTab(v), expenses: () => expensesTab(app, v, mine),
+    issues: () => issuesTab(v),
+    accidents: () => h('section', { class: 'panel-x lst', 'aria-label': t('الحوادث', 'Accidents') }, acc?.items.length ? accidentRows(acc.items, false) : empty(t('لا حوادث لهذه السيارة.', 'No accidents for this vehicle.'))),
+    documents: () => documentsTab(app, v, docs!), expenses: () => expensesTab(app, v, mine),
   };
   function select(id: Tab, focus = false) {
     cur_ = id;

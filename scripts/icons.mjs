@@ -1,7 +1,7 @@
 // يولّد src/icons.ts من مكتبة Lucide (رخصة ISC) لأيقونات محددة فقط، بلا اعتماد وقت التشغيل.
 import { writeFileSync } from 'node:fs';
 import * as lucide from 'lucide';
-const names = ['LayoutDashboard', 'Car', 'CarFront', 'ClipboardCheck', 'Wrench', 'Gauge', 'FileText', 'Receipt', 'Users', 'Settings', 'Bell', 'Search',
+const names = ['LayoutDashboard', 'FolderOpen', 'Cable', 'Car', 'CarFront', 'ClipboardCheck', 'Wrench', 'Gauge', 'FileText', 'Receipt', 'Users', 'Settings', 'Bell', 'Search',
   'Languages', 'LogOut', 'ChevronLeft', 'ChevronRight', 'ChevronDown', 'ArrowUpDown', 'TriangleAlert', 'CircleAlert', 'Check', 'X', 'Camera', 'Plus',
   'History', 'ShieldCheck', 'CalendarDays', 'Route', 'Info', 'UserRound', 'ArrowLeft', 'ArrowRight', 'Building2', 'ImagePlus', 'Undo2', 'Clock',
   'CircleCheck', 'KeyRound', 'Fuel', 'House', 'Smartphone', 'Lock', 'List', 'Map', 'MapPin', 'ChartColumn', 'Menu', 'ArrowUpRight', 'Wallet', 'Ellipsis'];

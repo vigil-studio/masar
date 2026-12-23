@@ -39,7 +39,7 @@ export function brand() {
 
 /* ---------- الأقسام ---------- */
 type Section = { hash: string; ar: string; en: string; icon: IconName; count?: number };
-export type Counts = { fleet: number; contracts: number; issues: number; expenses: number };
+export type Counts = { accidents: number; documents: number; fleet: number; contracts: number; issues: number; expenses: number };
 
 export function counts(app: App): Counts {
   const d = app.dash;
@@ -47,7 +47,8 @@ export function counts(app: App): Counts {
   const contracts = d ? d.alerts.filter((a) => a.kind === 'CONTRACT_END').length : 0;
   const issues = (app.views ?? []).reduce((n, v) => n + (v.issues ?? []).filter((i) => i.stage.kind === 'OPEN' || i.stage.kind === 'WORKING').length, 0);
   const expenses = app.me.kind === 'OWNER' ? app.approvalsCount ?? 0 : 0;
-  return { fleet, contracts, issues, expenses };
+  const docs = d?.attention?.documents;
+  return { fleet, contracts, issues, expenses, accidents: d?.attention?.accidents ?? 0, documents: docs ? docs.expired + docs.expiring : 0 };
 }
 
 export function sections(app: App): Section[] {
@@ -55,6 +56,7 @@ export function sections(app: App): Section[] {
     { hash: '#/driver', ar: 'سيارتي', en: 'My car', icon: 'CarFront' },
     { hash: '#/driver/report', ar: 'بلاغ جديد', en: 'New report', icon: 'Wrench' },
     { hash: '#/driver/issues', ar: 'بلاغاتي', en: 'My reports', icon: 'History' },
+    ...(can(app, 'driver.accidents') ? [{ hash: '#/driver/accidents', ar: 'حوادثي', en: 'Accidents', icon: 'TriangleAlert' as IconName }] : []),
   ];
   const c = counts(app);
   const s: (Section | false)[] = [
@@ -62,14 +64,17 @@ export function sections(app: App): Section[] {
     can(app, 'vehicles.view') && { hash: '#/vehicles', ar: 'الأسطول', en: 'Fleet', icon: 'Car', count: c.fleet },
     can(app, 'contracts.view') && { hash: '#/contracts', ar: 'العقود', en: 'Contracts', icon: 'FileText', count: c.contracts },
     (can(app, 'issues.view') || can(app, 'issues.manage')) && { hash: '#/issues', ar: 'البلاغات', en: 'Issues', icon: 'Wrench', count: c.issues },
+    can(app, 'accidents.view') && { hash: '#/accidents', ar: 'الحوادث', en: 'Accidents', icon: 'TriangleAlert', count: c.accidents },
     can(app, 'costs.view') && { hash: '#/expenses', ar: 'المصاريف', en: 'Expenses', icon: 'Receipt', count: c.expenses },
     can(app, 'reports.view') && can(app, 'costs.view') && { hash: '#/reports', ar: 'التقارير', en: 'Reports', icon: 'ChartColumn' },
+    can(app, 'documents.view') && { hash: '#/documents', ar: 'الوثائق', en: 'Documents', icon: 'FolderOpen', count: c.documents },
+    can(app, 'integrations.view') && { hash: '#/integrations', ar: 'الربط', en: 'Integrations', icon: 'Cable' },
   ];
   return s.filter(Boolean) as Section[];
 }
 function isActive(item: string, current: string) {
   const path = current.split('?')[0];
-  return path === item || (item === '#/vehicles' && path.startsWith('#/vehicles/')) || (item === '#/expenses' && path === '#/approvals') || (item === '#/dashboard' && path === '#/tasks');
+  return path === item || (['#/vehicles', '#/accidents', '#/driver/accidents'].includes(item) && path.startsWith(item + '/')) || (item === '#/expenses' && path === '#/approvals') || (item === '#/dashboard' && path === '#/tasks');
 }
 export function initials(name: string) {
   const w = name.replace(/\(.*?\)/g, '').trim().split(/\s+/);

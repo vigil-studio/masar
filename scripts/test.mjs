@@ -223,6 +223,44 @@ try {
     await m.locator('.sheet a[href="#/expenses"]').click(); await m.locator('.ap-item').first().waitFor();
     assert(await overflow(m) <= 1, 'expenses overflow');
   });
+  await step('demo owner: accidents list, filter, detail with linked cost counted once, vehicle tab', async () => {
+    await p.goto(WEB + '/#/accidents'); await p.locator('.fo-list li').first().waitFor();
+    const all = await p.locator('.fo-list li').count();
+    await p.locator('.flt', { hasText: 'مغلق' }).click(); await p.waitForURL(/status=CLOSED/); await sleep(300);
+    const closed = await p.locator('.fo-list li').count(); assert(closed > 0 && closed < all, `filter ${closed}/${all}`);
+    await p.locator('.flt', { hasText: 'الكل' }).click(); await p.locator('.fo-list a', { hasText: '#1' }).click(); await p.waitForURL(/#\/accidents\/\d+/); await p.locator('.tl li').first().waitFor();
+    const txt = await p.locator('main').innerText(); assert(txt.includes('بانتظار الاعتماد') && txt.includes('350.00') && (await p.getByTestId('accident-cost').innerText()).includes('0.00'), 'pending cost must not be counted');
+    await p.locator('#ac-st').selectOption('CLOSED'); await p.locator('.fo-form button').click(); assert((await p.locator('#ac-err').innerText()) !== '', 'closing needs a reason');
+    await p.locator('#ac-note').fill('انتهى الإصلاح'); await p.locator('.fo-form button').click(); await p.locator('.toast').waitFor(); assert((await p.locator('.toast').innerText()).includes('لم يُحفظ'), 'demo saves nothing');
+    await p.screenshot({ path: 'test-results/accident-ar.png', fullPage: true });
+    await p.locator('.fields a.link').first().click(); await p.waitForURL(/tab=accidents/); await p.locator('.tabpanel .fo-list li').first().waitFor();
+    assert(await overflow(p) <= 1, 'overflow');
+    return `${all} accidents`;
+  });
+  await step('demo owner: documents counts match rows, vehicle documents tab, previous version kept', async () => {
+    await p.goto(WEB + '/#/documents'); await p.locator('.fo-list.dc li').first().waitFor(); await p.screenshot({ path: 'test-results/documents-ar.png', fullPage: true });
+    for (const s of ['منتهية', 'غير مرفوعة']) { const f = p.locator('.flt', { hasText: s }); const n = Number(await f.locator('b').innerText()); await f.click(); await sleep(400); assert((await p.locator('.fo-list.dc li').count()) === n && n > 0, `${s} ${n}`); }
+    const car = await p.evaluate(async () => { const o = (await (await fetch('./demo-data.json')).json()).roles.owner.fleet.vehicleDocuments; return Object.keys(o).find((k) => o[k].types.some((x) => x.history.length)); });
+    await p.goto(WEB + `/#/vehicles/${car}?tab=documents`); await p.locator('[data-doc]').first().waitFor();
+    assert((await p.locator('[data-doc]').count()) === 4, 'four types'); assert((await p.locator('.fo-more summary', { hasText: 'النسخ السابقة' }).count()) >= 1, 'history'); await p.screenshot({ path: 'test-results/vehicle-documents-ar.png', fullPage: true });
+    assert(await overflow(p) <= 1, 'overflow');
+  });
+  await step('demo owner: integrations say not connected; simulation is labelled', async () => {
+    await p.goto(WEB + '/#/integrations'); await p.locator('[data-provider]').first().waitFor();
+    for (const x of ['WAIE', 'PETROAPP', 'AWL']) assert((await p.locator(`[data-provider=${x}]`).innerText()).includes('غير مربوط'), x);
+    assert((await p.locator('[data-provider=DEMO]').innerText()).includes('محاكاة') && (await p.locator('main').innerText()).includes('لا يوجد ربط فعلي'), 'label'); await p.screenshot({ path: 'test-results/integrations-ar.png', fullPage: true });
+  });
+  await step('mobile emulated (ar, en): new pages fit; driver can open the accident form, not staff pages', async () => {
+    for (const [lang, name] of [['ar', /المالك/], ['en', /Owner/]]) {
+      const m = await page(b, { mobile: true, lang }); await m.goto(WEB); await m.getByRole('button', { name }).click(); await m.waitForURL(/#\/dashboard/);
+      for (const u of ['accidents', 'documents', 'integrations']) { await m.goto(`${WEB}/#/${u}`); await m.locator('.fo-list li, [data-provider]').first().waitFor(); assert(await overflow(m) <= 1, `${u} ${lang}`); await m.screenshot({ path: `test-results/m-${u}-${lang}.png` }); }
+      await m.goto(`${WEB}/#/accidents`); await m.locator('.fo-list a').first().click(); await m.locator('.tl li').first().waitFor(); assert(await overflow(m) <= 1, `accident ${lang}`);
+    }
+    const d = await page(b, { mobile: true }); await d.goto(WEB); await d.getByRole('button', { name: /المندوب/ }).click(); await d.waitForURL(/#\/driver/);
+    await d.locator('.d-act2').click(); await d.locator('#na-pl').waitFor(); await d.locator('.report-form button[type=submit]').click(); assert((await d.locator('#na-err').innerText()) !== '', 'required fields');
+    await d.locator('#na-pl').fill('شارع تجريبي'); await d.locator('#na-de').fill('احتكاك خفيف'); await d.locator('.report-form button[type=submit]').click(); await d.locator('.toast').waitFor(); assert(await overflow(d) <= 1, 'driver form'); await d.screenshot({ path: 'test-results/m-driver-accident.png', fullPage: true });
+    for (const u of ['accidents', 'documents', 'integrations']) { await d.goto(`${WEB}/#/${u}`); await sleep(300); assert(d.url().endsWith('#/driver'), u); }
+  });
   await step('published build: no localhost / LAN address, CSP connect-src self only', async () => {
     const cfg = await (await fetch(WEB + '/config.js')).text();
     const html = await (await fetch(WEB + '/index.html')).text();
