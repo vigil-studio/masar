@@ -79,7 +79,8 @@ async function render() {
       const d = await backend.dashboard(period ?? undefined);
       period = { from: d.from, to: d.to }; a.period = period; a.dash = d;
       const key = `${d.from}_${d.to}`;
-      if (viewsKey !== key) { a.views = await backend.vehicles(period); viewsKey = key; }
+      // التحميل الأول قد يتداخل مع انتقال سريع فينشأ app جديد بلا ملفات، فلا يكفي المفتاح وحده
+      if (!a.views || viewsKey !== key) { a.views = await backend.vehicles(period); viewsKey = key; }
       if (a.me.kind === 'OWNER' && a.approvalsCount === null) a.approvalsCount = (await backend.approvals()).expenses.length;
       if (path === '#/dashboard') view = homePage(a, d);
       else if (path === '#/tasks') view = tasksPage(a, d);
