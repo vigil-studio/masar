@@ -1,6 +1,6 @@
 import { ApiError, type Backend, type Dashboard, type VehicleView } from '../api.js';
 import { h, icon } from '../dom.js';
-import { getLang, money, num, period as fmtPeriod, setLang, t, tl } from '../i18n.js';
+import { day, getLang, money, num, period as fmtPeriod, setLang, t, tl } from '../i18n.js';
 import { fleetState, stateLabel, type FleetState } from '../labels.js';
 import { brand, demoTag } from '../shell.js';
 import { parts, stack } from './common.js';
@@ -68,7 +68,7 @@ function miniPreview(d: Dashboard, car: VehicleView | null) {
     h('div', { class: 'panel-x' }, h('div', { class: 'px-h' }, h('strong', {}, t('الأسطول الآن', 'Fleet now')), h('span', { class: 'px-sub' }, t(`${num(d.vehicles.length)} سيارات`, `${num(d.vehicles.length)} vehicles`))),
       h('ul', { class: 'mini-st' }, states.filter((s) => count(s)).map((s) => h('li', { class: `st-${s}` }, h('i', { class: 'dot' }), h('span', {}, stateLabel(s)), h('b', {}, num(count(s))))))),
     car && c && c.perOrder !== null ? h('div', { class: 'panel-x' },
-      h('div', { class: 'px-h' }, h('strong', {}, t(`السيارة ${car.vehicle.code}`, `Vehicle ${car.vehicle.code}`)), h('span', { class: 'px-sub' }, fmtPeriod(d))),
-      h('div', { class: 'fin eq' }, term(t('صافي التكلفة', 'Net cost'), money(c.net), true), term(t('الطلبات', 'Orders'), num(c.orders.matched)), term(t('لكل طلب', 'Per order'), money(c.perOrder), true)),
+      h('div', { class: 'px-h' }, h('strong', {}, t(`السيارة ${car.vehicle.code}`, `Vehicle ${car.vehicle.code}`)), h('span', { class: 'px-sub' }, c.orders.through ? t(`حتى ${day(c.orders.through)}`, `to ${day(c.orders.through)}`) : fmtPeriod(d))),
+      h('div', { class: 'fin eq' }, term(t('صافي التكلفة', 'Net cost'), money(c.orders.net), true), term(t('الطلبات', 'Orders'), num(c.orders.matched)), term(t('لكل طلب', 'Per order'), money(c.perOrder), true)),
       h('div', { class: 'brk-bar' }, stack(parts(c)))) : null);
 }

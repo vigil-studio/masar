@@ -157,7 +157,7 @@ function quick(app: App, v: V, onClose: () => void) {
       h('p', { class: 'q-per' }, t('صافي التكلفة المعتمدة', 'Approved net cost'), ' · ', fmtPeriod(app.period ?? { from: '', to: '' })),
       h('b', { class: 'q-net' }, h('bdi', { dir: 'ltr' }, money(c.net)), h('small', {}, cur())),
       stack(parts(c)),
-      h('p', { class: 'q-eq' }, c.perOrder !== null ? [t('لكل طلب: ', 'Per order: '), h('b', {}, `${money(c.perOrder)} ${cur()}`), t(` على ${num(c.orders.matched)} طلب`, ` over ${num(c.orders.matched)} orders`)] : [t('التكلفة لكل طلب غير متاحة: ', 'Cost per order not available: '), ordersLabel(c.orders.status)]),
+      h('p', { class: 'q-eq' }, c.perOrder !== null ? [t('لكل طلب: ', 'Per order: '), h('b', {}, `${money(c.perOrder)} ${cur()}`), t(` على ${num(c.orders.matched)} طلب`, ` over ${num(c.orders.matched)} orders`), c.orders.through ? t(` حتى ${day(c.orders.through)}`, ` to ${day(c.orders.through)}`) : null] : [t('التكلفة لكل طلب غير متاحة: ', 'Cost per order not available: '), ordersLabel(c.orders.status)]),
       h('a', { class: 'link', href: `${href}?tab=expenses` }, t('ملخص المصاريف', 'Expense summary'))) : null,
     h('a', { class: 'btn primary block q-open', href }, t('فتح الملف الكامل', 'Open full profile')));
   drawer(t(`ملخص السيارة ${v.code}`, `Vehicle ${v.code} summary`), body, onClose);

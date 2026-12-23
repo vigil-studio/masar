@@ -13,7 +13,7 @@ export type Me = {
 export type Cost = {
   rent: number; fuel: number; repair: number; other: number; settlements: number; net: number;
   pending: { count: number; amount: number }; perOrder: number | null;
-  orders: { status: 'OK' | 'NO_ORDERS' | 'NO_REPORT' | 'INCOMPLETE'; matched: number; reasons: { ar: string; en: string }[] };
+  orders: { status: 'OK' | 'NO_ORDERS' | 'NO_REPORT' | 'INCOMPLETE'; matched: number; reasons: { ar: string; en: string }[]; notes: { ar: string; en: string }[]; /** فترة لم تنتهِ: آخر يوم محسوب */ through: string | null; /** التكلفة المقابلة للطلبات المحسوبة */ net: number };
 };
 export type Custody = { status: string; driver: string; driverCode: string | null } | null;
 export type Dashboard = {

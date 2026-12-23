@@ -237,6 +237,12 @@ try {
     assert(await overflow(p) <= 1, 'overflow');
     return `${all} accidents`;
   });
+  await step('demo owner: unfinished month shows cost per order up to a known date, equation adds up', async () => {
+    const found = await p.evaluate(async () => { const o = (await (await fetch('./demo-data.json')).json()).roles.owner.vehicles; return Object.entries(o).filter(([, v]) => v.cost?.orders.through).map(([k, v]) => ({ id: k.split('_')[0], from: k.split('_')[1], to: k.split('_')[2], ok: v.cost.perOrder === null || Math.round(v.cost.orders.net / v.cost.orders.matched) === v.cost.perOrder, po: v.cost.perOrder })); });
+    assert(found.length && found.every((x) => x.ok), 'net / orders'); const x = found.find((y) => y.po !== null);
+    await p.goto(WEB + `/#/vehicles/${x.id}`); await p.locator('.period button', { hasText: 'ديسمبر' }).click(); const n = p.getByTestId('order-notes'); await n.waitFor(); assert((await n.innerText()).includes('الفترة لم تنتهِ'), 'note'); assert(await overflow(p) <= 1, 'overflow');
+    await p.screenshot({ path: 'test-results/vehicle-through-ar.png', fullPage: true });
+  });
   await step('demo owner: documents counts match rows, vehicle documents tab, previous version kept', async () => {
     await p.goto(WEB + '/#/documents'); await p.locator('.fo-list.dc li').first().waitFor(); await p.screenshot({ path: 'test-results/documents-ar.png', fullPage: true });
     for (const s of ['منتهية', 'غير مرفوعة']) { const f = p.locator('.flt', { hasText: s }); const n = Number(await f.locator('b').innerText()); await f.click(); await sleep(400); assert((await p.locator('.fo-list.dc li').count()) === n && n > 0, `${s} ${n}`); }
@@ -247,7 +253,7 @@ try {
   });
   await step('demo owner: integrations say not connected; simulation is labelled', async () => {
     await p.goto(WEB + '/#/integrations'); await p.locator('[data-provider]').first().waitFor();
-    for (const x of ['WAIE', 'PETROAPP', 'AWL']) assert((await p.locator(`[data-provider=${x}]`).innerText()).includes('غير مربوط'), x);
+    for (const x of ['WAIE', 'PETROAPP', 'AWTL']) assert((await p.locator(`[data-provider=${x}]`).innerText()).includes('غير مربوط'), x);
     assert((await p.locator('[data-provider=DEMO]').innerText()).includes('محاكاة') && (await p.locator('main').innerText()).includes('لا يوجد ربط فعلي'), 'label'); await p.screenshot({ path: 'test-results/integrations-ar.png', fullPage: true });
   });
   await step('mobile emulated (ar, en): new pages fit; driver can open the accident form, not staff pages', async () => {

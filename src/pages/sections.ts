@@ -76,7 +76,8 @@ export function reportsPage(app: App, d: Dashboard) {
   const ok = rows.filter((v) => v.cost!.perOrder !== null).sort((a, b) => b.cost!.perOrder! - a.cost!.perOrder!);
   const no = rows.filter((v) => v.cost!.perOrder === null).sort((a, b) => b.cost!.net - a.cost!.net);
   const orders = ok.reduce((s, v) => s + v.cost!.orders.matched, 0);
-  const net = ok.reduce((s, v) => s + v.cost!.net, 0);
+  const net = ok.reduce((s, v) => s + v.cost!.orders.net, 0);
+  const through = ok.map((v) => v.cost!.orders.through).find(Boolean);
   const max = Math.max(1, ...ok.map((v) => v.cost!.perOrder!));
   const reasons = [...new Set(no.map((v) => ordersLabel(v.cost!.orders.status)))];
   const item = (v: (typeof rows)[number]) => {
@@ -91,7 +92,7 @@ export function reportsPage(app: App, d: Dashboard) {
   return shell(app, '#/reports', { title: t('التكلفة لكل طلب', 'Cost per order'), period: true },
     rows.length ? h('section', { class: 'panel-x lst rank', 'aria-label': t('تقرير التكلفة لكل طلب', 'Cost per order report') },
       h('div', { class: 'fin rp-sum' },
-        h('div', {}, h('span', {}, t('متوسط التكلفة لكل طلب', 'Average cost per order')), ok.length ? h('b', {}, h('bdi', { dir: 'ltr' }, money(Math.round(net / Math.max(orders, 1)))), h('small', {}, cur())) : h('em', {}, t('غير متاح', 'Not available'))),
+        h('div', {}, h('span', {}, t('متوسط التكلفة لكل طلب', 'Average cost per order'), through ? t(` حتى ${day(through)}`, ` to ${day(through)}`) : null), ok.length ? h('b', {}, h('bdi', { dir: 'ltr' }, money(Math.round(net / Math.max(orders, 1)))), h('small', {}, cur())) : h('em', {}, t('غير متاح', 'Not available'))),
         h('div', {}, h('span', {}, t('سيارات محسوبة', 'Vehicles calculated')), h('b', {}, t(`${num(ok.length)} من ${num(rows.length)}`, `${num(ok.length)} of ${num(rows.length)}`))),
         d.totals ? h('div', {}, h('span', {}, t('صافي تكلفة الأسطول', 'Fleet net cost')), h('b', {}, h('bdi', { dir: 'ltr' }, money(d.totals.net)), h('small', {}, cur()))) : null),
       h('div', { class: 'row rhead rp', 'aria-hidden': 'true' }, h('span', {}, t('السيارة', 'Vehicle')), h('span', {}), h('span', { class: 'r' }, `${t('لكل طلب', 'Per order')} (${cur()})`), h('span', { class: 'r' }, `${t('الصافي', 'Net')} (${cur()})`), h('span', { class: 'r' }, t('الطلبات المطابقة', 'Matched orders'))),
