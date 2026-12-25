@@ -78,6 +78,25 @@ export async function apiTests({ b, WEB, step, assert, page, sleep, until }) {
       assert((await notice.innerText()).includes('لعدم النشاط'), 'idle notice'); await until(() => s.count('POST', '/auth/logout') === 1, 'idle revoke');
     });
 
+    await apiStep('api: an expired or refused token closes the open page at once, without waiting for a click on a link', async () => {
+      const p = await as('0500000001'), notice = p.locator('.notice.info');
+      await p.evaluate(() => sessionStorage.setItem('masar-token-exp', '1')); await p.keyboard.press('Shift');
+      await notice.waitFor(); assert((await notice.innerText()).includes('انتهت الجلسة') && (await p.locator('.app').count()) === 0, 'data still shown');
+      // عدّاد في الخلفية يرجع 401 والصفحة نفسها حُمّلت بنجاح
+      s.hook = (r) => (r.path === '/vehicles' ? jsonErr(401, 'UNAUTHENTICATED', 'سجّل الدخول.', 'Sign in.') : null);
+      await signIn(p, '0500000001'); await notice.waitFor(); assert((await p.locator('.app').count()) === 0, 'background 401 ignored');
+    });
+
+    await apiStep('api: a refused period during a navigation still opens the requested page', async () => {
+      const p = await as('0500000001'), g = gate(), form = p.locator('.period-form'); let hit = false;
+      await sleep(300); // عدّادات الخلفية تنتهي أولًا
+      s.hook = async (r) => { if (r.q.get('to') === '2026-10-31') return jsonErr(400, 'BAD_DATE', 'تاريخ غير صحيح.', 'Invalid date.'); if (r.path === '/dashboard') { hit = true; await g.wait; } return null; };
+      await form.locator('input').nth(0).fill('2026-10-01'); await form.locator('input').nth(1).fill('2026-10-31');
+      await hash(p, '#/reports'); await until(() => hit, 'reports request'); await form.locator('button').click();
+      await p.locator('.toast').waitFor(); assert((await p.locator('.toast').innerText()).includes('تاريخ غير صحيح'), 'refusal not shown');
+      g.open(); await p.locator('.rank li').first().waitFor(); assert(p.url().endsWith('#/reports'), p.url());
+    });
+
     await apiStep('api: a rejected period stays at the form and is never kept', async () => {
       const p = await as('0500000001'), form = p.locator('.period-form'), err = form.locator('.ferr'), input = (i) => form.locator('input').nth(i);
       const net = await p.locator('.k-money bdi').innerText(); s.log.length = 0;
@@ -183,6 +202,7 @@ export async function apiTests({ b, WEB, step, assert, page, sleep, until }) {
         assert(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) <= 1, 'overflow');
         if (extra > 0) await p.screenshot({ path: `test-results/archived-${lang}.png`, fullPage: true });
         await hash(p, '#/reports'); await p.locator('.rp-sum').waitFor(); assert(/archived vehicles|لسيارات مؤرشفة/.test(await p.locator('.rp-sum').innerText()), 'reports');
+        assert(N(await p.locator('.rp-sum span bdi[dir=ltr]').innerText()) === extra / 100, 'archived amount must be isolated left-to-right');
       }
     });
 

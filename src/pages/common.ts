@@ -85,7 +85,7 @@ export function tasksOf(app: App, d: Dashboard): Task[] {
   const car = (id: number | null) => { const v = id ? d.vehicles.find((x) => x.id === id) : undefined; return v ? `${t('السيارة', 'Vehicle')} ${v.code}` : undefined; };
   const p = d.totals?.pending;
   if (app.me.kind === 'OWNER' && app.approvalsCount) out.push({ sev: 'high', kind: 'APPROVAL', icon: 'ClipboardCheck', href: '#/expenses', act: t('مراجعة', 'Review'),
-    text: t(`${countAr(app.approvalsCount, 'مصروف واحد', 'مصروفان', 'مصاريف', 'مصروفًا')} بانتظار اعتمادك`, `${countEn(app.approvalsCount, 'expense', 'expenses')} awaiting your approval`),
+    text: t(`${countAr(app.approvalsCount, 'مصروف واحد', 'مصروفان', 'مصاريف', 'مصروفًا', 'مصروف')} بانتظار اعتمادك`, `${countEn(app.approvalsCount, 'expense', 'expenses')} awaiting your approval`),
     meta: p && p.count === app.approvalsCount ? t(`بقيمة ${money(p.amount)} ${cur()}`, `Worth ${money(p.amount)} ${cur()}`) : undefined });
   for (const v of d.vehicles.filter((x) => x.custody?.status === 'RETURN_REQUESTED'))
     out.push({ sev: 'high', kind: 'RETURN', icon: 'Undo2', href: `#/vehicles/${v.id}?tab=custody`, act: t('فتح العهدة', 'Open custody'),
@@ -102,7 +102,7 @@ export function tasksOf(app: App, d: Dashboard): Task[] {
       icon: a.kind === 'UNUSABLE' ? 'TriangleAlert' : a.kind === 'CONTRACT_END' ? 'FileText' : a.kind === 'ODOMETER_STALE' || a.kind === 'KM_LIMIT' ? 'Gauge' : 'CarFront' });
   }
   const at = d.attention;
-  if (at?.accidents) out.push({ sev: 'mid', kind: 'ACCIDENT', icon: 'TriangleAlert', href: '#/accidents', act: t('عرض الحوادث', 'View accidents'), text: t(`${countAr(at.accidents, 'حادث مفتوح', 'حادثان مفتوحان', 'حوادث مفتوحة', 'حادثًا مفتوحًا')}`, countEn(at.accidents, 'open accident', 'open accidents')) });
+  if (at?.accidents) out.push({ sev: 'mid', kind: 'ACCIDENT', icon: 'TriangleAlert', href: '#/accidents', act: t('عرض الحوادث', 'View accidents'), text: t(`${countAr(at.accidents, 'حادث مفتوح', 'حادثان مفتوحان', 'حوادث مفتوحة', 'حادثًا مفتوحًا', 'حادث مفتوح')}`, countEn(at.accidents, 'open accident', 'open accidents')) });
   if (at?.documents?.expired) out.push({ sev: 'high', kind: 'DOCUMENT', icon: 'FolderOpen', href: '#/documents?status=EXPIRED', act: t('عرض الوثائق', 'View documents'), text: t(countAr(at.documents.expired, 'وثيقة منتهية', 'وثيقتان منتهيتان', 'وثائق منتهية', 'وثيقة منتهية'), countEn(at.documents.expired, 'expired document', 'expired documents')) });
   if (at?.documents?.expiring) out.push({ sev: 'mid', kind: 'DOCUMENT', icon: 'FolderOpen', href: '#/documents?status=EXPIRING', act: t('عرض الوثائق', 'View documents'), text: t(countAr(at.documents.expiring, 'وثيقة قريبة الانتهاء', 'وثيقتان قريبتا الانتهاء', 'وثائق قريبة الانتهاء', 'وثيقة قريبة الانتهاء'), `${countEn(at.documents.expiring, 'document', 'documents')} expiring soon`) });
   return out.sort((x, y) => rank(x.sev) - rank(y.sev));

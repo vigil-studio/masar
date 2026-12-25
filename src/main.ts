@@ -11,7 +11,7 @@ import { homePage, tasksPage } from './pages/home.js';
 import { loginPage, mustChangePage } from './pages/login.js';
 import { contractsPage, issuesPage, reportsPage } from './pages/sections.js';
 import { vehiclePage } from './pages/vehicle.js';
-import { brand, can, refreshNav, runCommit, sections, shell, syncModal, type App } from './shell.js';
+import { brand, can, refreshNav, runCommit, sections, shell, syncModal, toast, type App } from './shell.js';
 
 /* ---------- الإعداد: وضع العرض (لقطة بيانات مصطنعة) أو وضع API ---------- */
 declare global { interface Window { MASAR_CONFIG?: { mode?: unknown; apiBase?: unknown } } }
@@ -99,7 +99,9 @@ function start(backend: Backend) {
   }
   /** يرجع true إذا أُنهيت الجلسة لعدم النشاط */
   function idleOut() {
-    if (isDemo || !backend.hasSession()) return false;
+    if (isDemo) return false;
+    // انتهت مدة الرمز أو أُزيل والصفحة ما زالت معروضة: تُغلق البيانات الآن، لا عند أول انتقال
+    if (!backend.hasSession()) { if (!app) return false; sessionEnded(ENDED, false); return true; }
     const at = Number(sessionStorage.getItem(ACTIVE_KEY));
     if (!at) { touch(true); return false; }
     if (Date.now() - at <= IDLE_MS) return false;
@@ -109,7 +111,7 @@ function start(backend: Backend) {
   }
   if (!isDemo) {
     // أول تفاعل بعد المهلة يُنهي الجلسة ولا يجددها
-    for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => { if (backend.hasSession() && !idleOut()) touch(); }, { capture: true, passive: true });
+    for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => { if (!idleOut() && backend.hasSession()) touch(); }, { capture: true, passive: true });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) idleOut(); });
     setInterval(idleOut, 30_000);
   }
@@ -187,7 +189,7 @@ function start(backend: Backend) {
 
   /**
    * عدّادات التنقل لا توقف الصفحة: تُحدَّث في الخلفية إذا قدُم مصدرها، ثم تُكتب في مكانها.
-   * فشلها لا يُعرض (تبقى الأرقام السابقة)؛ انتهاء الجلسة يظهر عند أول انتقال.
+   * فشلها لا يُعرض (تبقى الأرقام السابقة)، إلا انتهاء الجلسة: يُغلق العرض فورًا.
    */
   let badgesBusy = false, badgesAgain = false;
   async function refreshBadges(a: App) {
@@ -208,8 +210,9 @@ function start(backend: Backend) {
     if (a.me.kind === 'OWNER' && now - approvalsAt > DASH_TTL) jobs.push(backend.approvals().then((ap) => { if (app === a && approvalsAt <= now) { a.approvalsCount = ap.expensesTotal ?? ap.expenses.length; approvalsAt = Date.now(); } }));
     if (!jobs.length) return;
     badgesBusy = true;
-    await Promise.allSettled(jobs);
+    const done = await Promise.allSettled(jobs);
     badgesBusy = false;
+    if (app === a && done.some((r) => r.status === 'rejected' && r.reason instanceof ApiError && r.reason.status === 401)) { badgesAgain = false; return sessionEnded(ENDED, false); }
     if (app === a) refreshNav(a);
     if (badgesAgain) { badgesAgain = false; if (app) void refreshBadges(app); }
   }
@@ -300,7 +303,12 @@ function start(backend: Backend) {
       if (e instanceof ApiError && e.status === 401) return sessionEnded(ENDED, false);
       if (e instanceof ApiError && e.code === 'MUST_CHANGE_PASSWORD') return mustChange();
       // فترة مرفوضة: لا تُخزَّن. العرض الحالي والفترة السابقة يبقيان، والخطأ يظهر عند نموذج الفترة.
-      if (tryPeriod && e instanceof ApiError && root.querySelector('.app .page')) { root.querySelector('.page')?.removeAttribute('aria-busy'); return e; }
+      if (tryPeriod && e instanceof ApiError && root.querySelector('.app .page')) {
+        if (prevPath === path) { root.querySelector('.page')?.removeAttribute('aria-busy'); return e; }
+        // طلب الفترة ألغى انتقالًا لم يكتمل: المعروض صفحة أخرى، فتُحمَّل الصفحة المطلوبة بآخر فترة مقبولة
+        toast(tl(e), 'bad');
+        return render();
+      }
       const title = t('تعذّر العرض', 'Could not load');
       show(app ? shell(app, location.hash, { title }, errorView(e)) : h('div', { class: 'pad' }, errorView(e)), title);
     }

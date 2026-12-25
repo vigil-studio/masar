@@ -10,9 +10,9 @@ export const limitsText = () => t(`حتى ${num(MAX_FILES)} ملفات، ${num(M
 /** سبب رفض الملفات قبل إرسالها، أو نص فارغ إن كانت ضمن الحد */
 export function filesProblem(list: ArrayLike<File> | null | undefined): string {
   const files = Array.from(list ?? []);
-  if (files.length > MAX_FILES) return t(`اخترت ${countAr(files.length, 'ملفًا واحدًا', 'ملفين', 'ملفات', 'ملفًا', 'ملف')}، والحد ${num(MAX_FILES)} في المرة الواحدة.`, `You chose ${num(files.length)} files; the limit is ${num(MAX_FILES)} at a time.`);
+  if (files.length > MAX_FILES) return t(`اخترت ${countAr(files.length, 'ملفًا واحدًا', 'ملفين', 'ملفات', 'ملفًا', 'ملف')}، والحد ${num(MAX_FILES)}.`, `You chose ${num(files.length)} files; the limit is ${num(MAX_FILES)}.`);
   const big = files.find((f) => f.size > MAX_FILE);
   if (big) return t(`الملف «${big.name}» أكبر من ${num(MAX_FILE / MB)} ميجابايت.`, `“${big.name}” is larger than ${num(MAX_FILE / MB)} MB.`);
-  if (files.reduce((n, f) => n + f.size, 0) > MAX_TOTAL) return t(`مجموع الملفات أكبر من ${num(MAX_TOTAL / MB)} ميجابايت. ارفعها على مرتين.`, `The files total more than ${num(MAX_TOTAL / MB)} MB. Upload them in two goes.`);
+  if (files.reduce((n, f) => n + f.size, 0) > MAX_TOTAL) return t(`مجموع الملفات أكبر من ${num(MAX_TOTAL / MB)} ميجابايت. اختر ملفات أقل أو أصغر.`, `The files total more than ${num(MAX_TOTAL / MB)} MB. Choose fewer or smaller files.`);
   return '';
 }
