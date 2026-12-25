@@ -1,28 +1,53 @@
-import type { Backend, Dashboard, Me, Period, VehicleView } from './api.js';
+import { ApiError, type Backend, type Dashboard, type Me, type Period, type VehicleView } from './api.js';
 import { h, icon, svg, type Child } from './dom.js';
-import { getLang, setLang, t, tl, period as fmtPeriod } from './i18n.js';
+import { getLang, isDay, setLang, t, tl, period as fmtPeriod, type Day } from './i18n.js';
 import type { IconName } from './icons.js';
 
 export type App = {
   backend: Backend;
+  /** العرض التجريبي غير المتصل: لقطة للقراءة فقط، وكل إجراء يُقال إنه لم يُحفظ */
   isDemo: boolean;
+  /** متصل بالخادم، والخادم نفسه يقول إن الشركة تجريبية (بياناتها مصطنعة) */
+  demoCompany: boolean;
   me: Me;
   /** اليوم بتوقيت الرياض (يوم اللقطة في العرض) */
-  today: string;
+  today: Day;
+  /** آخر فترة قبلها الخادم. لا تتغير إلا بعد نجاح التحميل بها. */
   period: Period | null;
-  /** آخر لوحة محمّلة للفترة الحالية */
+  /** آخر لوحة محمّلة للفترة الحالية. تُجدَّد عند فتح صفحاتها، وفي الخلفية لعدّادات التنقل. */
   dash: Dashboard | null;
-  /** ملفات السيارات للفترة الحالية (للعقود والبلاغات والعدّادات). تُحمّل مرة لكل فترة. */
+  /** ملفات السيارات للفترة الحالية (للعقود والبلاغات والعدّادات). طلب واحد، يُجدَّد عند فتح الأسطول والعقود والبلاغات. */
   views: VehicleView[] | null;
+  /** عدد المصاريف المعلّقة الكلي في الخادم (للمالك) */
   approvalsCount: number | null;
   query: URLSearchParams;
   go: (hash: string) => void;
   rerender: () => void;
-  setPeriod: (p: Period) => void;
+  /** يطلب فترة جديدة. يُرفض بخطأ الخادم إن لم تُقبل، وتبقى الفترة السابقة كما هي. */
+  setPeriod: (p: Period) => Promise<void>;
+  /** بعد أي حفظ: العدّادات والقوائم المخزّنة تُعتبر قديمة وتُطلب من جديد */
+  invalidate: () => void;
   logout: () => void;
 };
 
 export const can = (app: App, perm: string) => app.me.perms.includes(perm);
+
+/**
+ * يحدّث الرابط دون إعادة رسم (تبويب، فلتر، بحث). لا يكتب إلا إذا كان المستخدم ما زال على الصفحة نفسها:
+ * صفحة قديمة ما زالت معروضة أثناء تحميل صفحة أخرى لا تستبدل رابط الصفحة الجديدة.
+ */
+export function replaceUrl(paths: string | string[], hash: string) {
+  const here = (location.hash || '#/login').split('?')[0];
+  if (!(Array.isArray(paths) ? paths : [paths]).includes(here)) return false;
+  history.replaceState(null, '', hash);
+  return true;
+}
+
+/* ---------- ما يُنفَّذ بعد عرض الصفحة فعلًا ---------- */
+const commits = new WeakMap<HTMLElement, () => void>();
+/** بناء الصفحة لا يلمس الرابط ولا يفتح شيئًا فوقها: ما يحتاج ذلك يُسجَّل هنا ويُنفَّذ بعد عرضها فقط. */
+export function afterCommit(view: HTMLElement, fn: () => void) { commits.set(view, fn); }
+export function runCommit(view: HTMLElement) { commits.get(view)?.(); commits.delete(view); }
 
 /* ---------- علامة مسار ---------- */
 export function mark(size = 28) {
@@ -59,14 +84,16 @@ export function sections(app: App): Section[] {
     ...(can(app, 'driver.accidents') ? [{ hash: '#/driver/accidents', ar: 'حوادثي', en: 'Accidents', icon: 'TriangleAlert' as IconName }] : []),
   ];
   const c = counts(app);
+  // اللوحة وملفات السيارات في الخادم تشترط vehicles.view. دور بلا هذه الصلاحية يرى ما يستطيع فتحه فقط (الحوادث، الوثائق، الربط).
+  const fleet = can(app, 'vehicles.view');
   const s: (Section | false)[] = [
-    { hash: '#/dashboard', ar: 'الرئيسية', en: 'Home', icon: 'House' },
-    can(app, 'vehicles.view') && { hash: '#/vehicles', ar: 'الأسطول', en: 'Fleet', icon: 'Car', count: c.fleet },
-    can(app, 'contracts.view') && { hash: '#/contracts', ar: 'العقود', en: 'Contracts', icon: 'FileText', count: c.contracts },
-    (can(app, 'issues.view') || can(app, 'issues.manage')) && { hash: '#/issues', ar: 'البلاغات', en: 'Issues', icon: 'Wrench', count: c.issues },
+    fleet && { hash: '#/dashboard', ar: 'الرئيسية', en: 'Home', icon: 'House' },
+    fleet && { hash: '#/vehicles', ar: 'الأسطول', en: 'Fleet', icon: 'Car', count: c.fleet },
+    fleet && can(app, 'contracts.view') && { hash: '#/contracts', ar: 'العقود', en: 'Contracts', icon: 'FileText', count: c.contracts },
+    fleet && (can(app, 'issues.view') || can(app, 'issues.manage')) && { hash: '#/issues', ar: 'البلاغات', en: 'Issues', icon: 'Wrench', count: c.issues },
     can(app, 'accidents.view') && { hash: '#/accidents', ar: 'الحوادث', en: 'Accidents', icon: 'TriangleAlert', count: c.accidents },
-    can(app, 'costs.view') && { hash: '#/expenses', ar: 'المصاريف', en: 'Expenses', icon: 'Receipt', count: c.expenses },
-    can(app, 'reports.view') && can(app, 'costs.view') && { hash: '#/reports', ar: 'التقارير', en: 'Reports', icon: 'ChartColumn' },
+    fleet && can(app, 'costs.view') && { hash: '#/expenses', ar: 'المصاريف', en: 'Expenses', icon: 'Receipt', count: c.expenses },
+    fleet && can(app, 'reports.view') && can(app, 'costs.view') && { hash: '#/reports', ar: 'التقارير', en: 'Reports', icon: 'ChartColumn' },
     can(app, 'documents.view') && { hash: '#/documents', ar: 'الوثائق', en: 'Documents', icon: 'FolderOpen', count: c.documents },
     can(app, 'integrations.view') && { hash: '#/integrations', ar: 'الربط', en: 'Integrations', icon: 'Cable' },
   ];
@@ -84,6 +111,18 @@ export function initials(name: string) {
 export function demoTag() {
   return h('span', { class: 'demo-tag', role: 'note', title: t('هذا العرض غير متصل بالخادم: لا يحفظ شيئًا.', 'This demo is not connected to the server: nothing is saved.') },
     h('i', { 'aria-hidden': 'true' }), t('نسخة تجريبية — بيانات مصطنعة', 'Demo — synthetic data'));
+}
+/** متصل بالخادم لكن الخادم يعلن أن الشركة تجريبية: نقول إن البيانات مصطنعة، ولا نقول إنه غير متصل. */
+export function demoCompanyTag() {
+  return h('span', { class: 'demo-tag', role: 'note', title: t('هذه شركة تجريبية في الخادم: بياناتها مصطنعة، وما تحفظه يُحفظ فيها.', 'This is a demo company on the server: its data is synthetic, and what you save is saved there.') },
+    h('i', { 'aria-hidden': 'true' }), t('شركة تجريبية — بيانات مصطنعة', 'Demo company — synthetic data'));
+}
+
+/* ---------- نافذة فوق الصفحة ---------- */
+/** ما خلف اللوحة الجانبية أو قائمة «المزيد» لا يستقبل التركيز ولا يُقرأ حتى تُغلق (aria-modal وحدها لا تمنع Tab). */
+export function syncModal() {
+  const open = !!document.querySelector('.drawer-wrap:not(.closing), .sheet-wrap:not(.closing)');
+  document.querySelector('.app')?.toggleAttribute('inert', open);
 }
 
 function switchLang(app: App) { setLang(getLang() === 'ar' ? 'en' : 'ar'); app.rerender(); }
@@ -103,8 +142,11 @@ function accountMenu(app: App) {
         const close = (ev: Event) => {
           if (ev instanceof KeyboardEvent && ev.key !== 'Escape') return;
           if (!(ev instanceof KeyboardEvent) && menu.contains(ev.target as Node)) return;
+          // التركيز يعود للزر إذا كان داخل القائمة عند إغلاقها، فلا يضيع في الصفحة
+          const back = ev instanceof KeyboardEvent || menu.contains(document.activeElement);
           menu.hidden = true; btn.setAttribute('aria-expanded', 'false');
           document.removeEventListener('click', close); document.removeEventListener('keydown', close);
+          if (back) btn.focus();
         };
         setTimeout(() => { document.addEventListener('click', close); document.addEventListener('keydown', close); });
       }
@@ -117,19 +159,29 @@ export function periodControl(app: App) {
   const avail = app.backend.periods();
   const cur = app.period;
   if (!cur) return null;
+  const refused = (e: unknown) => (e instanceof ApiError ? tl(e) : t('تعذّر تطبيق الفترة.', 'Could not apply the period.'));
   if (avail) {
     return h('div', { class: 'period' }, icon('CalendarDays', { size: 16 }), h('div', { class: 'seg', role: 'group', 'aria-label': t('فترة التكلفة', 'Cost period') },
-      avail.map((p) => h('button', { type: 'button', 'aria-pressed': p.from === cur.from ? 'true' : 'false', onclick: () => app.setPeriod(p) }, fmtPeriod(p)))));
+      avail.map((p) => h('button', { type: 'button', 'aria-pressed': p.from === cur.from ? 'true' : 'false', onclick: () => { app.setPeriod(p).catch((e) => toast(refused(e), 'bad')); } }, fmtPeriod(p)))));
   }
-  const field = (label: string, value: string) => { const i = h('input', { type: 'date', value, required: true, 'aria-describedby': 'per-err' }) as HTMLInputElement; return { i, el: h('label', { class: 'dfield' }, h('span', {}, label), i) }; };
+  const field = (label: string, value: string) => { const i = h('input', { type: 'date', value, required: true, min: '2000-01-01', max: '2099-12-31', 'aria-describedby': 'per-err' }) as HTMLInputElement; return { i, el: h('label', { class: 'dfield' }, h('span', {}, label), i) }; };
   const from = field(t('من', 'From'), cur.from), to = field(t('إلى', 'To'), cur.to);
   const err = h('p', { class: 'ferr', id: 'per-err', role: 'alert' });
+  const btn = h('button', { type: 'submit', class: 'btn sm' }, t('تطبيق', 'Apply')) as HTMLButtonElement;
   return h('form', { class: 'period-form', novalidate: true, onsubmit: (e: Event) => {
     e.preventDefault();
-    const bad = !from.i.value || !to.i.value ? t('اختر تاريخ البداية والنهاية.', 'Choose both dates.') : from.i.value > to.i.value ? t('تاريخ النهاية قبل البداية.', 'The end date is before the start.') : '';
-    err.textContent = bad; to.i.setAttribute('aria-invalid', String(!!bad));
-    if (bad) to.i.focus(); else app.setPeriod({ from: from.i.value, to: to.i.value });
-  } }, from.el, to.el, h('button', { type: 'submit', class: 'btn sm' }, t('تطبيق', 'Apply')), err);
+    if (btn.disabled) return;
+    const f = from.i.value, x = to.i.value;
+    // المتصفح يقبل سنة من خمس خانات في حقل التاريخ؛ الخادم لا يقبلها، فنرفضها هنا عند الحقل
+    const wrong = !f || !x ? from.i : !isDay(f) ? from.i : !isDay(x) ? to.i : f > x ? to.i : null;
+    const bad = !f || !x ? t('اختر تاريخ البداية والنهاية.', 'Choose both dates.') : !isDay(f) || !isDay(x) ? t('تاريخ غير صحيح. اكتب السنة بأربعة أرقام.', 'Invalid date. Use a four-digit year.') : f > x ? t('تاريخ النهاية قبل البداية.', 'The end date is before the start.') : '';
+    err.textContent = bad;
+    for (const i of [from.i, to.i]) i.setAttribute('aria-invalid', String(i === wrong));
+    if (wrong || !isDay(f) || !isDay(x)) { wrong?.focus(); return; }
+    btn.disabled = true;
+    // الفترة لا تُعتمد إلا بعد قبول الخادم لها. إن رفضها يبقى العرض والفترة السابقة، والخطأ هنا عند الحقل.
+    app.setPeriod({ from: f, to: x }).catch((e2) => { err.textContent = refused(e2); to.i.setAttribute('aria-invalid', 'true'); to.i.focus(); }).finally(() => { btn.disabled = false; });
+  } }, from.el, to.el, btn, err);
 }
 
 /** رابط الرجوع داخل الصفحة: يظهر على الجوال فقط، وعلى الكمبيوتر مكانه الشريط العلوي. */
@@ -147,9 +199,8 @@ export function shell(app: App, current: string, page: { title: string; sub?: st
   const side = staff ? h('aside', { class: 'side', 'aria-label': t('التنقل الرئيسي', 'Main navigation') },
     logo(),
     h('nav', { class: 'bar-nav', 'aria-label': t('الأقسام', 'Sections') },
-      secs.map((s) => h('a', { href: s.hash, class: 'bar-link', 'aria-current': isActive(s.hash, current) ? 'page' : undefined },
-        icon(s.icon, { size: 16 }), h('span', {}, tl(s)),
-        s.count ? h('em', { class: 'count', 'aria-label': t(`${s.count} يحتاج إجراء`, `${s.count} need action`) }, String(s.count)) : null))),
+      secs.map((s) => h('a', { href: s.hash, class: 'bar-link', 'data-sec': s.hash, 'aria-current': isActive(s.hash, current) ? 'page' : undefined },
+        icon(s.icon, { size: 16 }), h('span', {}, tl(s)), s.count ? countEl(s.count) : null))),
     h('p', { class: 'side-ws' }, tl({ ar: app.me.company.name, en: app.me.company.nameEn }))) : null;
 
   const section = secs.find((s) => isActive(s.hash, current));
@@ -161,7 +212,8 @@ export function shell(app: App, current: string, page: { title: string; sub?: st
         page.back ? [h('a', { href: page.back.href }, page.back.label), h('span', { class: 'sep', 'aria-hidden': 'true' }, '/')] : null,
         h('span', { 'aria-current': 'page' }, page.back || !section ? page.title : tl(section))]),
     h('div', { class: 'top-tools' },
-      app.isDemo ? [demoTag(), h('span', { class: 'demo-dot', role: 'note' }, t('تجريبي', 'Demo'))] : null,
+      app.isDemo ? [demoTag(), h('span', { class: 'demo-dot', role: 'note' }, t('تجريبي', 'Demo'))]
+        : app.demoCompany ? [demoCompanyTag(), h('span', { class: 'demo-dot', role: 'note' }, t('شركة تجريبية', 'Demo company'))] : null,
       h('button', { type: 'button', class: 'tb-btn', onclick: () => switchLang(app), 'aria-label': t('English', 'العربية') }, getLang() === 'ar' ? 'EN' : 'ع'),
       accountMenu(app)));
 
@@ -171,7 +223,7 @@ export function shell(app: App, current: string, page: { title: string; sub?: st
       h('h1', { class: page.hideTitle ? 'sr-only' : undefined }, page.title), page.sub ? h('p', { class: 'phead-sub' }, page.sub) : null),
     h('div', { class: 'phead-tools' }, page.head ?? null, page.period ? periodControl(app) : null));
 
-  return h('div', { class: `app ${staff ? 'staff' : 'driver'}` },
+  return h('div', { class: `app ${staff ? 'staff' : 'driver'}`, 'data-title': page.title },
     h('a', { class: 'skip', href: '#main', onclick: (e: Event) => { e.preventDefault(); document.getElementById('main')?.focus(); } }, t('تخطَّ إلى المحتوى', 'Skip to content')),
     side,
     h('div', { class: 'stage' }, top,
@@ -179,26 +231,48 @@ export function shell(app: App, current: string, page: { title: string; sub?: st
     tabbar(app, current, secs));
 }
 
+/* ---------- عدّادات التنقل ---------- */
+const countEl = (n: number) => h('em', { class: 'count', 'aria-label': t(`${n} يحتاج إجراء`, `${n} need action`) }, String(n));
+function setCount(el: Element, n: number) {
+  const old = el.querySelector(':scope > em.count');
+  if (!n) old?.remove(); else if (old) old.replaceWith(countEl(n)); else el.append(countEl(n));
+}
+/** الأقسام التي تنزل تحت «المزيد» في شريط الجوال */
+const overflowOf = (secs: Section[]) => (secs.length > 5 ? secs.slice(4) : []);
+/** يحدّث أرقام التنقل في مكانها بعد وصول بيانات أحدث، دون إعادة رسم الصفحة ولا تحريك التركيز. */
+export function refreshNav(app: App) {
+  if (app.me.kind === 'DRIVER') return;
+  const secs = sections(app);
+  const by = new Map(secs.map((s) => [s.hash, s.count ?? 0]));
+  document.querySelectorAll('.app [data-sec]').forEach((el) => setCount(el, by.get(el.getAttribute('data-sec')!) ?? 0));
+  const more = document.querySelector('.app .tab[data-more]');
+  if (more) setCount(more, overflowOf(secs).reduce((n, s) => n + (s.count ?? 0), 0));
+}
+
 /* ---------- شريط الجوال السفلي ---------- */
 function tabbar(app: App, current: string, secs: Section[]) {
-  const main = secs.length > 5 ? secs.slice(0, 4) : secs;
-  const rest = secs.length > 5 ? secs.slice(4) : [];
-  const more = h('button', { type: 'button', class: 'tab', onclick: () => sheet(app, rest, current), 'aria-current': rest.some((s) => isActive(s.hash, current)) ? 'page' : undefined },
-    icon('Ellipsis'), h('span', {}, t('المزيد', 'More')), rest.some((s) => s.count) ? h('em', { class: 'count' }, String(rest.reduce((n, s) => n + (s.count ?? 0), 0))) : null);
+  const rest = overflowOf(secs);
+  const main = rest.length ? secs.slice(0, 4) : secs;
+  const total = rest.reduce((n, s) => n + (s.count ?? 0), 0);
+  const more = h('button', { type: 'button', class: 'tab', 'data-more': true, onclick: () => sheet(app, rest, current), 'aria-haspopup': 'dialog', 'aria-current': rest.some((s) => isActive(s.hash, current)) ? 'page' : undefined },
+    icon('Ellipsis'), h('span', {}, t('المزيد', 'More')), total ? countEl(total) : null);
   return h('nav', { class: 'tabbar', 'aria-label': t('التنقل', 'Navigation') },
-    main.map((i) => h('a', { href: i.hash, class: 'tab', 'aria-current': isActive(i.hash, current) ? 'page' : undefined }, icon(i.icon), h('span', {}, tl(i)), i.count ? h('em', { class: 'count' }, String(i.count)) : null)),
+    main.map((i) => h('a', { href: i.hash, class: 'tab', 'data-sec': i.hash, 'aria-current': isActive(i.hash, current) ? 'page' : undefined }, icon(i.icon), h('span', {}, tl(i)), i.count ? countEl(i.count) : null)),
     rest.length ? more : null);
 }
 function sheet(app: App, rest: Section[], current: string) {
-  const close = () => { wrap.classList.remove('open'); setTimeout(() => wrap.remove(), 200); };
+  const prev = document.activeElement as HTMLElement | null;
+  // refocus=false حين يغادر المستخدم الصفحة أو يعيد رسمها: الزر القديم لن يبقى
+  const close = (refocus = true) => { wrap.classList.add('closing'); wrap.classList.remove('open'); setTimeout(() => wrap.remove(), 200); syncModal(); if (refocus && prev?.isConnected) prev.focus(); };
   const wrap = h('div', { class: 'sheet-wrap', onclick: (e: Event) => { if (e.target === wrap) close(); } },
     h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('المزيد', 'More') },
       h('div', { class: 'account' }, h('span', { class: 'avatar' }, initials(app.me.user.name)), h('div', {}, h('b', {}, app.me.user.name), h('small', {}, tl(app.me.roleName)))),
-      rest.map((s) => h('a', { href: s.hash, class: 'sheet-row', onclick: close, 'aria-current': isActive(s.hash, current) ? 'page' : undefined }, icon(s.icon), tl(s), s.count ? h('em', { class: 'count' }, String(s.count)) : null)),
-      h('button', { type: 'button', class: 'sheet-row', onclick: () => { close(); switchLang(app); } }, icon('Languages'), t('English', 'العربية')),
-      h('button', { type: 'button', class: 'sheet-row', onclick: () => { close(); app.logout(); } }, icon('LogOut', { cls: 'flip' }), t('خروج', 'Sign out')),
-      h('button', { type: 'button', class: 'sheet-row muted', onclick: close }, icon('X'), t('إغلاق', 'Close'))));
+      rest.map((s) => h('a', { href: s.hash, class: 'sheet-row', onclick: () => close(false), 'aria-current': isActive(s.hash, current) ? 'page' : undefined }, icon(s.icon), tl(s), s.count ? countEl(s.count) : null)),
+      h('button', { type: 'button', class: 'sheet-row', onclick: () => { close(false); switchLang(app); } }, icon('Languages'), t('English', 'العربية')),
+      h('button', { type: 'button', class: 'sheet-row', onclick: () => { close(false); app.logout(); } }, icon('LogOut', { cls: 'flip' }), t('خروج', 'Sign out')),
+      h('button', { type: 'button', class: 'sheet-row muted', onclick: () => close() }, icon('X'), t('إغلاق', 'Close'))));
   document.body.append(wrap);
+  syncModal();
   requestAnimationFrame(() => wrap.classList.add('open'));
   (wrap.querySelector('.sheet-row') as HTMLElement)?.focus();
   wrap.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Escape') close(); });
@@ -209,20 +283,30 @@ export function drawer(label: string, body: Child, onClose?: () => void) {
   document.querySelector('.drawer-wrap')?.remove();
   const prev = document.activeElement as HTMLElement | null;
   const esc = (e: KeyboardEvent) => { if (!wrap.isConnected) document.removeEventListener('keydown', esc); else if (e.key === 'Escape') close(); };
-  const close = () => { document.removeEventListener('keydown', esc); wrap.classList.remove('open'); setTimeout(() => wrap.remove(), 220); onClose?.(); prev?.focus?.(); };
+  const close = () => { document.removeEventListener('keydown', esc); wrap.classList.add('closing'); wrap.classList.remove('open'); setTimeout(() => wrap.remove(), 220); syncModal(); onClose?.(); if (prev?.isConnected) prev.focus(); };
   const panel = h('aside', { class: 'drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': label, tabindex: '-1' },
     h('button', { type: 'button', class: 'drawer-x', onclick: close, 'aria-label': t('إغلاق', 'Close') }, icon('X')), body);
   const wrap = h('div', { class: 'drawer-wrap', onclick: (e: Event) => { if (e.target === wrap) close(); } }, panel);
   // على المستند: يعمل Escape حتى قبل وصول التركيز إلى اللوحة
   document.addEventListener('keydown', esc);
   document.body.append(wrap);
+  syncModal();
   requestAnimationFrame(() => { wrap.classList.add('open'); panel.focus(); });
   return { close, panel };
 }
 
-/** رسالة قصيرة لإجراء يحتاج النسخة المتصلة */
+/** رسالة قصيرة لإجراء يحتاج النسخة المتصلة. للعرض التجريبي فقط: في وضع API لا تُقال أبدًا. */
 export function needsServer() {
   return t('يحتاج النسخة المتصلة بالخادم. لم يُحفظ شيء.', 'Needs the connected version. Nothing was saved.');
+}
+/**
+ * إجراء موجود في المنصة الكاملة ولم يُنقل بعد إلى واجهة API (لا توجد له نقطة في الخادم).
+ * في النسخة المتصلة نقول ذلك بوضوح ونوجّه للمنصة الكاملة، بدل نموذج يبدو حيًا ثم لا يحفظ.
+ */
+export function inFullPlatform(app: App, ar: string, en: string) {
+  const url = app.backend.serverUrl;
+  return h('p', { class: 'fo-warn inapp', role: 'note' }, icon('Info', { size: 16 }), h('span', {}, t(ar, en), ' ',
+    url ? [h('a', { class: 'link', href: url, target: '_blank', rel: 'noopener noreferrer' }, t('افتح المنصة الكاملة', 'Open the full platform')), '.'] : null));
 }
 export function toast(msg: string, kind: 'info' | 'ok' | 'bad' = 'info') {
   document.querySelector('.toast')?.remove();

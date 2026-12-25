@@ -1,14 +1,15 @@
 import { ApiError, type Backend, type Dashboard, type VehicleView } from '../api.js';
 import { h, icon } from '../dom.js';
-import { day, getLang, money, num, period as fmtPeriod, setLang, t, tl } from '../i18n.js';
+import { cars, day, getLang, money, normDigits, num, period as fmtPeriod, setLang, t, tl } from '../i18n.js';
 import { fleetState, stateLabel, type FleetState } from '../labels.js';
 import { brand, demoTag } from '../shell.js';
 import { parts, stack } from './common.js';
 
-type Opts = { backend: Backend; isDemo: boolean; onIn: () => void; rerender: () => void };
+type Opts = { backend: Backend; isDemo: boolean; onIn: () => void; rerender: () => void; /** سبب العودة لصفحة الدخول (انتهاء الجلسة مثلًا) */ notice?: { ar: string; en: string } | null };
+const langBtn = (rerender: () => void) => h('button', { type: 'button', class: 'tb-btn', 'aria-label': t('English', 'العربية'), onclick: () => { setLang(getLang() === 'ar' ? 'en' : 'ar'); rerender(); } }, getLang() === 'ar' ? 'EN' : 'ع');
 
 export function loginPage(o: Opts) {
-  const msg = h('div', { 'aria-live': 'polite' });
+  const msg = h('div', { 'aria-live': 'polite' }, o.notice ? h('p', { class: 'notice info', role: 'status' }, tl(o.notice)) : null);
   const fail = (e: unknown) => msg.replaceChildren(h('p', { class: 'notice bad', role: 'alert' }, e instanceof ApiError ? tl(e) : t('حدث خطأ غير متوقع.', 'Unexpected error.')));
 
   let choose: HTMLElement;
@@ -35,7 +36,8 @@ export function loginPage(o: Opts) {
     const btn = h('button', { class: 'btn primary block', type: 'submit' }, t('دخول', 'Sign in')) as HTMLButtonElement;
     choose = h('form', { class: 'choose', onsubmit: async (e: Event) => {
       e.preventDefault(); btn.disabled = true; msg.replaceChildren();
-      try { await o.backend.login!(phone.value, pw.value); pw.value = ''; o.onIn(); } catch (err) { fail(err); } finally { btn.disabled = false; }
+      // الرقم قد يُكتب بلوحة عربية: يُرسل بأرقام لاتينية
+      try { await o.backend.login!(normDigits(phone.value).trim(), pw.value); pw.value = ''; o.onIn(); } catch (err) { fail(err); } finally { btn.disabled = false; }
     } },
       h('h2', {}, t('تسجيل الدخول', 'Sign in')),
       h('label', { class: 'field', for: 'in-phone' }, h('span', {}, t('رقم الجوال', 'Mobile number')), phone),
@@ -50,12 +52,30 @@ export function loginPage(o: Opts) {
     h('section', { class: 'login-main' },
       h('div', { class: 'login-top' }, brand(),
         h('div', { class: 'login-tools' }, o.isDemo ? demoTag() : null,
-          h('button', { type: 'button', class: 'tb-btn', 'aria-label': t('English', 'العربية'), onclick: () => { setLang(getLang() === 'ar' ? 'en' : 'ar'); o.rerender(); } }, getLang() === 'ar' ? 'EN' : 'ع'))),
+          langBtn(o.rerender))),
       h('div', { class: 'login-copy' },
         h('h1', {}, t('كم تكلّفك كل سيارة، لكل طلب.', 'What each car costs you, per order.')),
         h('p', {}, t('العهدة والحالة والمصاريف المعتمدة لأسطول التوصيل، في مكان واحد.', 'Custody, status and approved costs for your delivery fleet, in one place.'))),
       choose),
     h('section', { class: 'login-art' }, preview));
+}
+
+/**
+ * حساب بكلمة مرور مؤقتة: الخادم يرفض كل طلب حتى تُغيَّر. تغييرها اليوم في المنصة الكاملة فقط
+ * (لا توجد نقطة API لها بعد)، فنوجّه المستخدم إليها ثم يدخل هنا بالكلمة الجديدة. لا نموذج يوهم بالتغيير.
+ */
+export function mustChangePage(o: { serverUrl: string | null; rerender: () => void; signOut: () => void }) {
+  return h('div', { class: 'login' },
+    h('section', { class: 'login-main' },
+      h('div', { class: 'login-top' }, brand(), h('div', { class: 'login-tools' }, langBtn(o.rerender))),
+      h('div', { class: 'login-copy' },
+        h('h1', {}, t('غيّر كلمة المرور المؤقتة أولًا', 'Change your temporary password first')),
+        h('p', {}, t('حسابك ما زال بكلمة مرور مؤقتة، والخادم لا يفتح أي صفحة قبل تغييرها. غيّرها من المنصة الكاملة، ثم سجّل الدخول هنا بالكلمة الجديدة.', 'Your account still has a temporary password, and the server will not open any page until you change it. Change it in the full platform, then sign in here with the new password.'))),
+      h('div', { class: 'choose', 'data-testid': 'must-change' },
+        o.serverUrl ? h('a', { class: 'btn primary block', href: `${o.serverUrl}/change-password`, target: '_blank', rel: 'noopener noreferrer' }, t('فتح صفحة تغيير كلمة المرور', 'Open the change-password page')) : null,
+        h('button', { type: 'button', class: 'btn block', onclick: o.signOut }, t('غيّرتها، سجّل دخولي من جديد', 'I changed it, sign me in again')),
+        h('p', { class: 'hint-note' }, icon('Info', { size: 15 }), t('إن لم تستطع فتح المنصة الكاملة، اطلب المساعدة من مالك الحساب أو مسؤول التشغيل.', 'If you cannot open the full platform, ask the account owner or the operations manager for help.')))),
+    h('section', { class: 'login-art' }));
 }
 
 /** معاينة من بيانات العرض نفسها وبنفس مكونات المنتج: حالات الأسطول، ومعادلة سيارة واحدة. */
@@ -65,7 +85,7 @@ function miniPreview(d: Dashboard, car: VehicleView | null) {
   const c = car?.cost;
   const term = (label: string, v: string, unit = false) => h('div', {}, h('span', {}, label), h('b', {}, h('bdi', { dir: 'ltr' }, v), unit ? h('small', {}, t('ر.س', 'SAR')) : null));
   return h('div', { class: 'mini' },
-    h('div', { class: 'panel-x' }, h('div', { class: 'px-h' }, h('strong', {}, t('الأسطول الآن', 'Fleet now')), h('span', { class: 'px-sub' }, t(`${num(d.vehicles.length)} سيارات`, `${num(d.vehicles.length)} vehicles`))),
+    h('div', { class: 'panel-x' }, h('div', { class: 'px-h' }, h('strong', {}, t('الأسطول الآن', 'Fleet now')), h('span', { class: 'px-sub' }, cars(d.vehicles.length))),
       h('ul', { class: 'mini-st' }, states.filter((s) => count(s)).map((s) => h('li', { class: `st-${s}` }, h('i', { class: 'dot' }), h('span', {}, stateLabel(s)), h('b', {}, num(count(s))))))),
     car && c && c.perOrder !== null ? h('div', { class: 'panel-x' },
       h('div', { class: 'px-h' }, h('strong', {}, t(`السيارة ${car.vehicle.code}`, `Vehicle ${car.vehicle.code}`)), h('span', { class: 'px-sub' }, c.orders.through ? t(`حتى ${day(c.orders.through)}`, `to ${day(c.orders.through)}`) : fmtPeriod(d))),

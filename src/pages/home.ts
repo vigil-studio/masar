@@ -1,9 +1,9 @@
 import type { Dashboard } from '../api.js';
 import { h } from '../dom.js';
-import { cars, cur, money, num, period as fmtPeriod, t } from '../i18n.js';
+import { cars, countAr, countEn, cur, money, num, period as fmtPeriod, t } from '../i18n.js';
 import { fleetState, type FleetState } from '../labels.js';
 import { can, shell, type App } from '../shell.js';
-import { breakdown, empty, legend, parts, stack, sumCosts, taskList, tasksOf } from './common.js';
+import { breakdown, empty, legend, parts, signed, stack, sumCosts, taskList, tasksOf } from './common.js';
 
 /**
  * الرئيسية: ملخص للإدارة في عمودين بمعنى واحد لكل عمود.
@@ -50,14 +50,14 @@ function costPanel(app: App, d: Dashboard) {
   const btns = (['category', 'vehicle'] as const).map((k) => h('button', { type: 'button', onclick: () => { view = k; draw(); } }, label[k]));
   const draw = () => {
     btns[0].setAttribute('aria-pressed', String(view === 'category')); btns[1].setAttribute('aria-pressed', String(view === 'vehicle'));
-    body.replaceChildren(view === 'category' ? breakdown(sumCosts(d), d.totals!.net, { href: () => '#/expenses?v=vehicles' }) : byVehicle(app, d));
+    body.replaceChildren(view === 'category' ? breakdown(sumCosts(d), d.totals!.net, { href: () => '#/expenses?v=vehicles', archived: d.totals!.archivedNet }) : byVehicle(app, d));
   };
   draw();
   return h('section', { class: 'panel-x cost', 'aria-labelledby': 'co-t' },
     h('div', { class: 'px-h' }, h('h2', { id: 'co-t' }, t('التكلفة', 'Cost'), ' ', h('span', { class: 'px-sub' }, fmtPeriod(d))), h('div', { class: 'seg sm', role: 'group', 'aria-label': t('طريقة العرض', 'View') }, btns)),
     h('a', { class: 'kpi k-money', href: '#/expenses?v=vehicles' }, h('span', { class: 'kpi-l' }, t('صافي التكلفة المعتمدة', 'Approved net cost')),
       h('b', { class: 'kpi-v' }, h('bdi', { dir: 'ltr' }, money(d.totals!.net)), h('small', {}, cur())),
-      h('span', { class: 'kpi-s' }, pend.count ? t(`لا يشمل ${num(pend.count)} مصروفًا معلّقًا بقيمة ${money(pend.amount)}`, `Excludes ${num(pend.count)} pending expenses worth ${money(pend.amount)}`) : t('لا مصاريف معلّقة في الفترة', 'No pending expenses in the period'))),
+      h('span', { class: 'kpi-s' }, pend.count ? t(`لا يشمل ${countAr(pend.count, 'مصروفًا معلّقًا واحدًا', 'مصروفين معلّقين', 'مصاريف معلّقة', 'مصروفًا معلّقًا', 'مصروف معلّق')} بقيمة ${money(pend.amount)}`, `Excludes ${countEn(pend.count, 'pending expense', 'pending expenses')} worth ${money(pend.amount)}`) : t('لا مصاريف معلّقة في الفترة', 'No pending expenses in the period'))),
     body);
 }
 
@@ -72,11 +72,12 @@ function byVehicle(app: App, d: Dashboard) {
       h('span', { class: 'brk-n' }, t(`السيارة ${v.code}`, `Vehicle ${v.code}`), v.cost!.settlements ? h('small', {}, t(`بعد خصم ${money(v.cost!.settlements)}`, `after ${money(v.cost!.settlements)} off`)) : null),
       stack(parts(v.cost!), { scale: gross(v) / max }), h('b', { class: 'brk-v', dir: 'ltr' }, money(v.cost!.net))))),
       rest.length ? h('li', {}, h('a', { class: 'brk-row rest', href: can(app, 'reports.view') ? '#/reports' : '#/expenses?v=vehicles' },
-        h('span', { class: 'brk-n' }, t(`${cars(rest.length)} أخرى`, `${num(rest.length)} others`)), h('span', {}), h('b', { class: 'brk-v', dir: 'ltr' }, money(rest.reduce((a, v) => a + v.cost!.net, 0))))) : null));
+        h('span', { class: 'brk-n' }, t(`${cars(rest.length)} أخرى`, countEn(rest.length, 'other', 'others'))), h('span', {}), h('b', { class: 'brk-v', dir: 'ltr' }, money(rest.reduce((a, v) => a + v.cost!.net, 0))))) : null,
+      d.totals?.archivedNet ? h('li', {}, h('div', { class: 'brk-row rest' }, h('span', { class: 'brk-n' }, t('سيارات مؤرشفة', 'Archived vehicles')), h('span', {}), h('b', { class: 'brk-v', dir: 'ltr' }, signed(d.totals.archivedNet)))) : null));
 }
 
 export function tasksPage(app: App, d: Dashboard) {
   const tasks = tasksOf(app, d);
-  return shell(app, '#/tasks', { title: t('يحتاج إجراء', 'Needs action'), sub: tasks.length ? t(`${num(tasks.length)} مهام، الأهم أولًا`, `${num(tasks.length)} tasks, most urgent first`) : undefined, back: { href: '#/dashboard', label: t('الرئيسية', 'Home') } },
+  return shell(app, '#/tasks', { title: t('يحتاج إجراء', 'Needs action'), sub: tasks.length ? t(`${countAr(tasks.length, 'مهمة واحدة', 'مهمتان', 'مهام', 'مهمة')}${tasks.length > 1 ? '، الأهم أولًا' : ''}`, `${countEn(tasks.length, 'task', 'tasks')}${tasks.length > 1 ? ', most urgent first' : ''}`) : undefined, back: { href: '#/dashboard', label: t('الرئيسية', 'Home') } },
     h('section', { class: 'panel-x tasks-page' }, tasks.length ? taskList(tasks) : empty(t('لا شيء ينتظر الآن.', 'Nothing waiting right now.'))));
 }

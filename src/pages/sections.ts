@@ -1,9 +1,9 @@
 import type { Dashboard, VehicleView } from '../api.js';
 import { h, icon } from '../dom.js';
-import { cur, day, money, num, period as fmtPeriod, t, tl } from '../i18n.js';
+import { cur, day, daysLeft as leftText, money, num, period as fmtPeriod, sep, t, tl } from '../i18n.js';
 import { basisLabel, ordersLabel } from '../labels.js';
-import { shell, type App } from '../shell.js';
-import { empty } from './common.js';
+import { can, replaceUrl, shell, type App } from '../shell.js';
+import { empty, signed } from './common.js';
 import { issueRows } from './vehicle.js';
 
 const groupHead = (label: string, n: number, cls = '') => h('h2', { class: `lst-g ${cls}` }, label, ' ', h('span', {}, num(n)));
@@ -18,31 +18,37 @@ export function contractsPage(app: App) {
   const today = app.today;
   const daysLeft = (end: string) => Math.round((Date.parse(end) - Date.parse(today)) / 86_400_000);
   const list = [...map.values()].sort((a, b) => a.k.endDate.localeCompare(b.k.endDate));
-  const soon = list.filter(({ k }) => daysLeft(k.endDate) <= 30);
+  // المنتهي مجموعة وحده: لا يُعدّ مع ما سينتهي
+  const ended = list.filter(({ k }) => daysLeft(k.endDate) < 0);
+  const soon = list.filter(({ k }) => daysLeft(k.endDate) >= 0 && daysLeft(k.endDate) <= 30);
   const later = list.filter(({ k }) => daysLeft(k.endDate) > 30);
   const row = ({ k, cars }: (typeof list)[number]) => {
     const left = daysLeft(k.endDate);
     const span = Math.max(Date.parse(k.endDate) - Date.parse(k.startDate), 1);
     const done = Math.min(100, Math.max(0, ((Date.parse(today) - Date.parse(k.startDate)) / span) * 100));
-    return h('div', { class: `row ct ${left <= 30 ? 'soon' : ''}` },
+    return h('div', { class: `row ct ${left >= 0 && left <= 30 ? 'soon' : ''}` },
       h('div', { class: 'ct-main' }, h('b', {}, h('bdi', {}, k.number)), h('small', {}, k.office)),
       h('div', { class: 'ct-term' },
-        h('b', {}, left < 0 ? t('منتهٍ', 'Ended') : left === 0 ? t('ينتهي اليوم', 'Ends today') : t(`باقي ${num(left)} يوم`, `${num(left)} days left`)),
+        h('b', {}, left < 0 ? t('منتهٍ', 'Ended') : left === 0 ? t('ينتهي اليوم', 'Ends today') : leftText(left)),
         h('span', { class: 'term', role: 'img', 'aria-label': t(`مضى ${Math.round(done)}٪ من مدة العقد`, `${Math.round(done)}% of the term elapsed`) }, h('i', { style: `inline-size:${done}%` })),
         h('small', {}, t(`من ${day(k.startDate)} إلى ${day(k.endDate)}`, `${day(k.startDate)} to ${day(k.endDate)}`))),
-      h('div', { class: 'ct-rent' }, h('b', {}, h('bdi', { dir: 'ltr' }, money(k.rentAmount)), ' ', cur()), h('small', {}, t(`للسيارة ${basisLabel(k.pricingBasis)}`, `per vehicle ${basisLabel(k.pricingBasis)}`))),
+      h('div', { class: 'ct-rent' }, h('b', {}, k.rentAmount == null ? '—' : [h('bdi', { dir: 'ltr' }, money(k.rentAmount)), ' ', cur()]), h('small', {}, t(`للسيارة ${basisLabel(k.pricingBasis)}`, `per vehicle ${basisLabel(k.pricingBasis)}`))),
       h('div', { class: 'ct-cars' }, cars.map((c) => h('a', { class: 'num-link', href: `#/vehicles/${c.id}?tab=contract`, 'aria-label': t(`عقد السيارة ${c.code}`, `Contract of vehicle ${c.code}`) }, c.code))));
   };
   return shell(app, '#/contracts', { title: t('العقود', 'Contracts'), period: true },
     list.length ? h('section', { class: 'panel-x lst', 'aria-label': t('العقود', 'Contracts') },
       h('div', { class: 'row rhead ct', 'aria-hidden': 'true' }, h('span', {}, t('العقد والمكتب', 'Contract and office')), h('span', {}, t('المدة المتبقية', 'Time left')), h('span', {}, t('الإيجار', 'Rent')), h('span', {}, t('السيارات', 'Vehicles'))),
       soon.length ? [groupHead(t('تنتهي خلال 30 يومًا', 'Ending within 30 days'), soon.length), soon.map(row)] : null,
-      later.length ? [groupHead(t('سارية', 'Running'), later.length), later.map(row)] : null)
+      later.length ? [groupHead(t('سارية', 'Running'), later.length), later.map(row)] : null,
+      ended.length ? [groupHead(t('منتهية', 'Ended'), ended.length), ended.map(row)] : null)
       : empty(t('لا عقود في هذه الفترة.', 'No contracts in this period.'), 'FileText'));
 }
 
 /* ---------- البلاغات: قائمة عمل واحدة مجمّعة بالمرحلة. المرحلة عنوان المجموعة فلا تتكرر في الصف ---------- */
 export function issuesPage(app: App) {
+  // دور يدير البلاغات ولا يملك عرضها: الخادم لا يرسلها، فلا نقول «لا بلاغات»
+  if (!can(app, 'issues.view')) return shell(app, '#/issues', { title: t('البلاغات', 'Issues') }, h('section', { class: 'panel-x' },
+    empty(t('دورك لا يملك صلاحية عرض البلاغات. اطلبها من مالك الحساب.', 'Your role cannot view issues. Ask the account owner for access.'), 'Lock')));
   type F = 'open' | 'closed' | 'all';
   const all = (app.views ?? []).flatMap((v) => (v.issues ?? []).map((i) => ({ ...i, car: v.vehicle })))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -53,7 +59,7 @@ export function issuesPage(app: App) {
   const draw = () => {
     const n = { open: all.filter((i) => isOpen(i.stage.kind)).length, closed: all.filter((i) => !isOpen(i.stage.kind)).length, all: all.length };
     seg.replaceChildren(...(['open', 'closed', 'all'] as F[]).map((k) => h('button', { type: 'button', 'aria-pressed': f === k ? 'true' : 'false',
-      onclick: () => { f = k; history.replaceState(null, '', k === 'open' ? '#/issues' : `#/issues?f=${k}`); draw(); } },
+      onclick: () => { f = k; replaceUrl('#/issues', k === 'open' ? '#/issues' : `#/issues?f=${k}`); draw(); } },
       k === 'open' ? t('مفتوحة', 'Open') : k === 'closed' ? t('مغلقة', 'Closed') : t('الكل', 'All'), h('b', {}, num(n[k])))));
     const rows = all.filter((i) => f === 'all' || (f === 'open') === isOpen(i.stage.kind));
     const kr = (k: string) => ({ OPEN: 0, WORKING: 1, CLOSED: 2, CANCELLED: 3 } as Record<string, number>)[k] ?? 4;
@@ -94,9 +100,9 @@ export function reportsPage(app: App, d: Dashboard) {
       h('div', { class: 'fin rp-sum' },
         h('div', {}, h('span', {}, t('متوسط التكلفة لكل طلب', 'Average cost per order'), through ? t(` حتى ${day(through)}`, ` to ${day(through)}`) : null), ok.length ? h('b', {}, h('bdi', { dir: 'ltr' }, money(Math.round(net / Math.max(orders, 1)))), h('small', {}, cur())) : h('em', {}, t('غير متاح', 'Not available'))),
         h('div', {}, h('span', {}, t('سيارات محسوبة', 'Vehicles calculated')), h('b', {}, t(`${num(ok.length)} من ${num(rows.length)}`, `${num(ok.length)} of ${num(rows.length)}`))),
-        d.totals ? h('div', {}, h('span', {}, t('صافي تكلفة الأسطول', 'Fleet net cost')), h('b', {}, h('bdi', { dir: 'ltr' }, money(d.totals.net)), h('small', {}, cur()))) : null),
+        d.totals ? h('div', {}, h('span', {}, t('صافي تكلفة الأسطول', 'Fleet net cost'), d.totals.archivedNet ? t(`، منه ${signed(d.totals.archivedNet)} لسيارات مؤرشفة`, `, ${signed(d.totals.archivedNet)} of it for archived vehicles`) : null), h('b', {}, h('bdi', { dir: 'ltr' }, money(d.totals.net)), h('small', {}, cur()))) : null),
       h('div', { class: 'row rhead rp', 'aria-hidden': 'true' }, h('span', {}, t('السيارة', 'Vehicle')), h('span', {}), h('span', { class: 'r' }, `${t('لكل طلب', 'Per order')} (${cur()})`), h('span', { class: 'r' }, `${t('الصافي', 'Net')} (${cur()})`), h('span', { class: 'r' }, t('الطلبات المطابقة', 'Matched orders'))),
       ok.length ? h('ol', {}, ok.map(item)) : null,
-      no.length ? [h('div', { class: 'rp-why' }, icon('Info', { size: 16 }), h('p', {}, h('b', {}, t(`${num(no.length)} غير محسوبة في ${fmtPeriod(d)}: `, `${num(no.length)} not calculated in ${fmtPeriod(d)}: `)), reasons.join(t('، ', ', ')), t('. السبب التفصيلي داخل ملف كل سيارة.', '. The exact reason is in each vehicle profile.'))), h('ol', { class: 'na' }, no.map(item))] : null)
+      no.length ? [h('div', { class: 'rp-why' }, icon('Info', { size: 16 }), h('p', {}, h('b', {}, t(`${num(no.length)} غير محسوبة في ${fmtPeriod(d)}: `, `${num(no.length)} not calculated in ${fmtPeriod(d)}: `)), reasons.join(sep()), t('. السبب التفصيلي داخل ملف كل سيارة.', '. The exact reason is in each vehicle profile.'))), h('ol', { class: 'na' }, no.map(item))] : null)
       : empty(t('لا تكاليف في هذه الفترة.', 'No costs in this period.'), 'ChartColumn'));
 }

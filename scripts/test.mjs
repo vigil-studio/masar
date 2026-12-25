@@ -1,12 +1,13 @@
 /**
- * اختبار متصفح للواجهة العامة في وضع العرض (البناء المنشور نفسه، بلا API).
- * اختبار وضع API (الدخول والصلاحيات والاعتماد عبر الخادم) موجود في مستودع الخادم الخاص لأنه يحتاج حسابات الاختبار.
+ * اختبار متصفح للواجهة العامة: وضع العرض (البناء المنشور نفسه)، ثم وضع API مقابل خادم وهمي محلي (test-api.mjs).
+ * اختبار وضع API مع الخادم الحقيقي (الصلاحيات والحسابات) موجود في مستودع الخادم الخاص لأنه يحتاج حسابات الاختبار.
  * الجوال محاكاة (390×844 لمس) وليس جهازًا حقيقيًا. يحتاج Microsoft Edge أو Chrome مثبتًا.
  * التشغيل: npm test   (يعيد بناء dist في وضع العرض في النهاية)
  */
 import { spawn, execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
+import { apiTests } from './test-api.mjs';
 
 const WEB_PORT = 4791;
 const WEB = `http://localhost:${WEB_PORT}`;
@@ -18,11 +19,12 @@ async function step(name, fn) {
   catch (e) { results.push({ name, ok: false, detail: e.message.split('\n')[0] }); console.log(`✗ ${name} — ${e.message.split('\n')[0]}`); }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(ok, what) { for (let i = 0; i < 400; i++) { if (await ok()) return; await sleep(50); } throw new Error('timeout: ' + what); }
 async function waitFor(url) { for (let i = 0; i < 90; i++) { try { if ((await fetch(url)).status < 500) return; } catch {} await sleep(1000); } throw new Error('timeout ' + url); }
 function serveDist() { const p = spawn(process.execPath, ['scripts/serve.mjs', String(WEB_PORT)], { stdio: 'pipe' }); return p; }
 async function launch() { for (const channel of ['msedge', 'chrome']) { try { return await chromium.launch({ channel }); } catch {} } throw new Error('No Edge/Chrome found'); }
-async function page(b, { mobile = false, lang = 'ar' } = {}) {
-  const ctx = await b.newContext(mobile ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1366, height: 860 } });
+async function page(b, { mobile = false, lang = 'ar', width = 390 } = {}) {
+  const ctx = await b.newContext(mobile ? { viewport: { width, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1366, height: 860 } });
   await ctx.addInitScript((l) => localStorage.setItem('masar-lang', l), lang);
   const p = await ctx.newPage();
   p.on('console', (m) => { if (m.type() === 'error') errors.push(`${p.url()} :: ${m.text().slice(0, 200)}`); });
@@ -180,6 +182,54 @@ try {
     assert(await p.locator('.phead .period').isVisible(), 'period applies to the by-vehicle summary');
     return `${n} pending; overrun shown; decision not saved in demo`;
   });
+  await step('helpers: plurals in both languages, Riyadh day, Arabic digits, strict numbers and days', async () => {
+    globalThis.localStorage = { getItem: () => null, setItem() {} }; globalThis.document = { documentElement: {} };
+    const i = await import('../.build/js/i18n.js'); const eq = (a, x) => assert(a === x, `${a} != ${x}`);
+    eq(i.dayIn('2026-12-24T22:30:00.000Z'), '2026-12-25'); eq(i.dayIn('2026-12-24T20:59:00.000Z'), '2026-12-24'); eq(i.dayOf('2026-12-31T21:00:00.000Z'), '1 يناير 2027');
+    eq(i.cars(1), 'سيارة واحدة'); eq(i.cars(2), 'سيارتان'); eq(i.cars(8), '8 سيارات'); eq(i.cars(103), '103 سيارات'); eq(i.cars(111), '111 سيارة'); eq(i.orders(100), '100 طلب'); eq(i.orders(12), '12 طلبًا');
+    eq(i.daysLeft(1), 'باقي يوم واحد'); eq(i.daysLeft(2), 'باقي يومان'); eq(i.daysLeft(15), 'باقي 15 يومًا'); eq(i.daysAgo(2), 'يومين');
+    eq(i.wholeNumber('٢٦٨٠٠'), 26800); eq(i.wholeNumber('۲۶'), 26); eq(i.wholeNumber('26800.5'), null); eq(i.wholeNumber('26,800'), null); eq(i.wholeNumber(''), null); eq(i.needle(' ١٢ AB'), '12 ab');
+    eq(['A10', '10', 'A2', '2'].map((code) => ({ code })).sort(i.byCode).map((x) => x.code).join(), '2,10,A2,A10');
+    eq(i.isDay('2026-02-30'), false); eq(i.isDay('20266-12-31'), false); eq(i.isDay('2026-12-31'), true);
+    i.setLang('en'); eq(i.daysLeft(1), '1 day left'); eq(i.daysAgo(1), '1 day'); eq(i.orders(1), '1 order'); eq(i.cars(1200), '1,200 vehicles');
+    delete globalThis.localStorage; delete globalThis.document;
+  });
+  await step('demo owner: fleet columns are never clipped from 861 to 1440px (ar, en)', async () => {
+    const bad = [];
+    for (const lang of ['ar', 'en']) {
+      const f = await page(b, { lang }); await f.goto(WEB); await f.locator('.role').first().click(); await f.waitForURL(/#\/dashboard/); await f.locator('.period button').last().click(); await f.evaluate(() => { location.hash = '#/vehicles'; }); await f.locator('.vlist.c-po').waitFor();
+      for (const width of [861, 1024, 1093, 1100, 1180, 1200, 1280, 1310, 1366, 1440]) {
+        await f.setViewportSize({ width, height: 800 });
+        const out = await f.evaluate(() => {
+          const box = document.querySelector('.vlist').getBoundingClientRect(), bad = new Set();
+          for (const row of document.querySelectorAll('.vrow')) for (const c of row.children) {
+            const x = c.getBoundingClientRect(); if (!x.width) continue;
+            if (x.left < box.left - 1 || x.right > box.right + 1) bad.add('outside ' + c.className);
+            if (!c.matches('.v-id') && c.scrollWidth > c.clientWidth + 1) bad.add('text ' + c.className);
+          }
+          return [...bad];
+        });
+        if (out.length) bad.push(`${lang} ${width}: ${out}`);
+        if (width === 1024) await f.screenshot({ path: `test-results/fleet-1024-${lang}.png` });
+      }
+      await f.context().close();
+    }
+    assert(!bad.length, bad.join(' | '));
+  });
+  await step('demo owner: page titles, Arabic digits in search, dialogs hold and return focus, disabled buttons look disabled', async () => {
+    const f = await page(b); await f.goto(WEB); await f.getByRole('button', { name: /المالك/ }).click(); await f.waitForURL(/#\/dashboard/);
+    const titles = []; for (const u of ['dashboard', 'contracts', 'issues', 'expenses', 'vehicles']) { await f.evaluate((x) => { location.hash = '#/' + x; }, u); await f.waitForFunction((x) => document.querySelector('.bar-link[aria-current=page]')?.getAttribute('href') === '#/' + x, u); titles.push(await f.title()); }
+    assert(new Set(titles).size === 5 && titles.every((x) => x.includes('MASAR by VIGIL')), titles.join(' | '));
+    await f.locator('.f-search input').fill('١٢'); const found = await f.locator('.vrow:not(.vhead)').allInnerTexts(); assert(found.length >= 1 && found.every((x) => x.includes('12')), 'Arabic digits: ' + found.length);
+    await f.locator('.vrow:not(.vhead) .v-id').first().click(); await f.locator('.drawer .q-num').waitFor();
+    for (let i = 0; i < 12; i++) { await f.keyboard.press('Tab'); assert(await f.evaluate(() => document.activeElement === document.body || !!document.activeElement.closest('.drawer')), 'focus left the dialog'); }
+    await f.keyboard.press('Escape'); assert(await f.evaluate(() => document.activeElement.className === 'v-id' && !document.querySelector('.app').inert), 'focus not returned');
+    await f.locator('.acct-btn').click(); await sleep(50); await f.keyboard.press('Escape'); assert(await f.evaluate(() => document.activeElement.className === 'acct-btn'), 'account menu focus');
+    assert(await f.evaluate(() => { const x = document.createElement('button'); x.className = 'btn'; x.disabled = true; document.body.append(x); const o = getComputedStyle(x).opacity; x.remove(); return Number(o) < 1; }), 'disabled style');
+    await f.evaluate(() => { location.hash = '#/expenses'; }); await f.locator('.ap-item').first().waitFor(); assert((await f.locator('.ap-item[tabindex="0"]').count()) === 1, 'one tab stop');
+    await f.locator('.ap-item').first().focus(); await f.keyboard.press('ArrowDown'); assert(await f.evaluate(() => { const x = document.querySelectorAll('.ap-item')[1]; return document.activeElement === x && x.getAttribute('aria-selected') === 'true'; }), 'arrow keys');
+    await f.context().close();
+  });
   await step('demo ops: no pending approvals, expenses by vehicle only (English, LTR)', async () => {
     const o = await page(b, { lang: 'en' });
     await o.goto(WEB);
@@ -205,6 +255,12 @@ try {
     await d.locator('#iss-desc').fill('صوت من الفرامل');
     await d.getByRole('button', { name: 'إرسال البلاغ' }).click();
     await d.locator('.toast').waitFor();
+    // الصور تتراكم حتى 6 ولا تفتح الكاميرا وحدها
+    const png = (n) => ({ name: n + '.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
+    const pic = d.locator('#iss-photos'), thumbs = () => d.locator('.thumbs img').count(); assert(await pic.getAttribute('capture') === null, 'capture');
+    await pic.setInputFiles(png(1)); await pic.setInputFiles([png(2), png(3)]); assert(await thumbs() === 3, 'photos replaced');
+    await d.locator('.thumb-x').first().click(); assert(await thumbs() === 2, 'remove'); await pic.setInputFiles([4, 5, 6, 7, 8].map(png)); assert(await thumbs() === 6 && (await d.locator('.thumbs-note').innerText()).includes('1'), 'limit');
+    await d.goto(WEB + '/#/driver'); const odo = d.locator('#odo-in'), oerr = d.locator('#odo-err'), save = d.locator('.odo-row button'); await odo.fill('26800.5'); await save.click(); assert((await oerr.innerText()) !== '', 'decimal accepted'); await odo.fill('٢٦٨٠٠'); await save.click(); assert((await oerr.textContent()) === '', 'Arabic digits refused');
     await d.goto(WEB + '/#/dashboard'); await sleep(400);
     assert(d.url().endsWith('#/driver'), 'driver reached dashboard: ' + d.url());
     assert(await overflow(d) <= 1, 'overflow');
@@ -259,6 +315,13 @@ try {
   await step('mobile emulated (ar, en): new pages fit; driver can open the accident form, not staff pages', async () => {
     for (const [lang, name] of [['ar', /المالك/], ['en', /Owner/]]) {
       const m = await page(b, { mobile: true, lang }); await m.goto(WEB); await m.getByRole('button', { name }).click(); await m.waitForURL(/#\/dashboard/);
+      // 375 بكسل: كل صفحات المالك بلا تجاوز أفقي، وحقل البحث داخل هامش اللوحة
+      await m.setViewportSize({ width: 375, height: 812 });
+      for (const u of ['dashboard', 'tasks', 'vehicles', 'contracts', 'issues', 'accidents', 'expenses', 'expenses?v=vehicles', 'reports', 'documents', 'integrations']) {
+        await m.evaluate((x) => { location.hash = '#/' + x; }, u); await sleep(250); assert(await overflow(m) <= 1, `375 ${u} ${lang}`);
+        const cut = await m.evaluate(() => { const f = document.querySelector('.f-search'); if (!f) return false; const a = f.getBoundingClientRect(), z = f.parentElement.getBoundingClientRect(); return a.left < z.left + 15 || a.right > z.right - 15; }); assert(!cut, `375 search ${u} ${lang}`);
+      }
+      await m.setViewportSize({ width: 390, height: 844 });
       for (const u of ['accidents', 'documents', 'integrations']) { await m.goto(`${WEB}/#/${u}`); await m.locator('.fo-list li, [data-provider]').first().waitFor(); assert(await overflow(m) <= 1, `${u} ${lang}`); await m.screenshot({ path: `test-results/m-${u}-${lang}.png` }); }
       await m.goto(`${WEB}/#/accidents`); await m.locator('.fo-list a').first().click(); await m.locator('.tl li').first().waitFor(); assert(await overflow(m) <= 1, `accident ${lang}`);
     }
@@ -270,17 +333,22 @@ try {
   await step('published build: no localhost / LAN address, CSP connect-src self only', async () => {
     const cfg = await (await fetch(WEB + '/config.js')).text();
     const html = await (await fetch(WEB + '/index.html')).text();
-    assert(cfg.includes('"apiBase":""'), cfg);
+    assert(cfg.includes('"mode":"demo"') && cfg.includes('"apiBase":""'), cfg); assert(html.includes('عرض تجريبي') && !/%[A-Z]+%/.test(html), 'template');
     assert(!/localhost|127\.0\.0\.1|192\.168\./.test(cfg + html), 'local address leaked');
     assert(html.includes("connect-src 'self'"), 'csp');
   });
-  await step('no console errors', async () => { assert(errors.length === 0, errors.slice(0, 3).join(' | ')); });
+  await step('demo: no console errors', async () => { assert(errors.length === 0, errors.slice(0, 3).join(' | ')); });
+  errors.length = 0;
+
+  /* ---------- 2) وضع API مقابل خادم وهمي ---------- */
+  await apiTests({ b, WEB, step, assert, page, sleep, until });
+  await step('api: no console errors (expected 4xx/5xx and the blocked config.js excluded)', async () => { const real = errors.filter((e) => !/status of (4\d\d|5\d\d)|ERR_FAILED/.test(e)); assert(real.length === 0, real.slice(0, 3).join(' | ')); });
 } finally {
   await b.close();
   web?.kill();
-  execSync('npm run build', { stdio: 'pipe', env: { ...process.env, MASAR_API_BASE: '', MASAR_PUBLISH: '1' } });
+  execSync('node scripts/build.mjs', { stdio: 'pipe', env: { ...process.env, MASAR_API_BASE: '', MASAR_PUBLISH: '1' } });
 }
 const passed = results.filter((r) => r.ok).length;
-writeFileSync('test-results/results.json', JSON.stringify({ at: new Date().toISOString(), passed, total: results.length, results, note: 'Mobile = emulated viewport, not a physical device. Demo mode only.' }, null, 2));
+writeFileSync('test-results/results.json', JSON.stringify({ at: new Date().toISOString(), passed, total: results.length, results, note: 'Mobile = emulated viewport, not a physical device. API mode runs against a local stub, not the real server.' }, null, 2));
 console.log(`\n${passed}/${results.length} passed (dist rebuilt in demo mode)`);
 process.exit(passed === results.length ? 0 : 1);

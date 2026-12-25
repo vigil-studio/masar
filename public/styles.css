@@ -303,7 +303,7 @@ html[dir='ltr'] .brk-net dd small { order: -1; margin-inline: 0 6px; }
 .flt[aria-pressed='true']::after { transform: none; }
 .flt:focus-visible { outline-offset: -4px; }
 .f-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; padding: 16px 24px 10px; }
-.f-search { flex: 0 1 380px; display: flex; align-items: center; gap: 9px; block-size: 42px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--sheet); color: var(--mute); transition: border-color 150ms ease, box-shadow 150ms ease; }
+.f-search { flex: 0 1 380px; min-inline-size: 0; display: flex; align-items: center; gap: 9px; block-size: 42px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--sheet); color: var(--mute); transition: border-color 150ms ease, box-shadow 150ms ease; }
 .f-search input { flex: 1; min-inline-size: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: 15px; }
 .f-search input::placeholder { color: var(--mute); opacity: 1; }
 .f-search:hover, .sort select:hover { border-color: var(--faint); }
@@ -928,4 +928,42 @@ html[dir='rtl'] .switch input:checked + .track::after { transform: translateX(-1
   .fo-list li, .fo-list.dc li { grid-template-columns: minmax(0, 1fr) auto; padding-inline: 16px; }
   .fo-side { text-align: end; } .fo-amt, .fo-exp { grid-column: 1 / -1; text-align: start; }
   .px-text, .fo-form, .tl { padding-inline: 16px; } .fo-more > summary, .fo-old > b { padding-inline: 16px; }
+}
+
+/* ---------- حالات التعطيل والرسائل ---------- */
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn:disabled:hover { border-color: var(--line-2); }
+.btn.primary:disabled, .btn.primary:disabled:hover { background: var(--action); border-color: var(--action); }
+.btn.danger:disabled:hover { background: var(--sheet); }
+.btn:disabled:active { transform: none; }
+.btn[aria-busy='true'] { cursor: progress; }
+.notice.info { padding: 11px 14px; border-radius: 8px; background: var(--avail-t); color: var(--ink-2); font-size: 14.5px; }
+.hint-note { display: flex; gap: 8px; font-size: 14px; color: var(--mute); }
+.hint-note .ic { margin-top: 3px; }
+.fatal { min-block-size: 100vh; border: 0; }
+.fatal .state-box { margin-block: auto; }
+.fld > small { font-size: 14px; color: var(--mute); }
+.ap-more { display: flex; gap: 9px; border-bottom: 1px solid var(--line); }
+.ap-more .ic { margin-top: 3px; }
+.fo-warn.inapp { display: flex; gap: 9px; margin: 0; font-size: 14.5px; }
+.fo-warn.inapp .ic { margin-top: 3px; color: var(--warn); }
+.fo-warn.inapp .link { text-decoration: underline; text-underline-offset: 3px; }
+.d-ret.inapp { flex-direction: column; align-items: stretch; }
+.drop[aria-disabled='true'] { opacity: .5; cursor: not-allowed; }
+.thumbs:empty, .thumbs-note:empty { display: none; }
+.thumbs figure { position: relative; }
+.thumb-x { position: absolute; top: 4px; inset-inline-end: 4px; display: grid; place-items: center; inline-size: 28px; block-size: 28px; border-radius: 50%; background: rgba(23, 25, 28, .72); color: #fff; }
+
+/* تذييل بثلاثة أسطر حين توجد سيارات مؤرشفة: السيارات أعلاه، المؤرشفة، الكل */
+.xt tfoot .xt-arch th, .xt tfoot .xt-arch td { font-weight: 400; border-top-color: var(--line); }
+
+/* قائمة الأسطول: الأعمدة تتبع العرض المتاح لها (بعد التنقل الجانبي) لا عرض النافذة، فلا يُقص عمود من طرفها */
+.vlist { container: fleet / inline-size; }
+@container fleet (max-width: 1010px) {
+  .vrow { gap: 12px; padding-inline: 16px; }
+  .vlist .vrow { --cols: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr) 16px; }
+  .vlist.c-net .vrow { --cols: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr) 104px 16px; }
+  .vlist.c-po .vrow { --cols: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr) 96px 96px 16px; }
+  .v-id { min-inline-size: 0; gap: 10px; }
+  .v-state { min-inline-size: 0; }
 }

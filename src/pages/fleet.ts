@@ -1,8 +1,8 @@
 import type { Dashboard } from '../api.js';
 import { h, icon, svg, type Child } from '../dom.js';
-import { cars, cur, dateTime, day, money, num, period as fmtPeriod, t } from '../i18n.js';
+import { byCode, cars, cur, dateTime, day, dayOf, money, needle, num, orders, period as fmtPeriod, t, type Instant } from '../i18n.js';
 import { custodyLabel, detailLabel, fleetState, opLabel, ordersLabel, stateLabel, type FleetState } from '../labels.js';
-import { can, drawer, shell, type App } from '../shell.js';
+import { afterCommit, can, drawer, replaceUrl, shell, type App } from '../shell.js';
 import { parts, stack } from './common.js';
 
 type V = Dashboard['vehicles'][number];
@@ -14,7 +14,7 @@ type View = 'list' | 'map';
 function setQuery(app: App, patch: Record<string, string | null>) {
   for (const [k, v] of Object.entries(patch)) { if (v === null || v === '' || v === 'all' && k === 'status') app.query.delete(k); else app.query.set(k, v); }
   const qs = app.query.toString();
-  history.replaceState(null, '', `#/vehicles${qs ? '?' + qs : ''}`);
+  replaceUrl('#/vehicles', `#/vehicles${qs ? '?' + qs : ''}`);
 }
 
 /* ---------- الأسطول: سطح واحد فيه تبويبات الحالة، ثم البحث والترتيب، ثم الصفوف أو الخريطة ---------- */
@@ -48,18 +48,18 @@ export function fleetPage(app: App, d: Dashboard) {
 
   const rank: Record<FleetState, number> = { stopped: 0, reserved: 1, working: 2, available: 3 };
   function rows() {
-    const needle = q.trim().toLowerCase();
+    const find = needle(q);
     return d.vehicles.filter((v) => (filter === 'all' || fleetState(v.opStatus, v.custody) === filter) &&
-      (!needle || [v.code, v.plate, v.make, v.model, v.custody?.driver ?? '', v.custody?.driverCode ?? ''].join(' ').toLowerCase().includes(needle)))
+      (!find || needle([v.code, v.plate, v.make, v.model, v.custody?.driver ?? '', v.custody?.driverCode ?? ''].join(' ')).includes(find)))
       .sort((a, b) => sort === 'cost' ? (b.cost?.net ?? 0) - (a.cost?.net ?? 0)
         : sort === 'perOrder' ? (b.cost?.perOrder ?? -1) - (a.cost?.perOrder ?? -1)
-        : sort === 'state' ? rank[fleetState(a.opStatus, a.custody)] - rank[fleetState(b.opStatus, b.custody)] || Number(a.code) - Number(b.code)
-        : Number(a.code) - Number(b.code) || a.code.localeCompare(b.code));
+        : sort === 'state' ? rank[fleetState(a.opStatus, a.custody)] - rank[fleetState(b.opStatus, b.custody)] || byCode(a, b)
+        : byCode(a, b));
   }
   let sel: number | null = null;
   const mark = () => stage.querySelectorAll<HTMLElement>('.vrow[data-id]').forEach((r) => r.classList.toggle('sel', Number(r.dataset.id) === sel));
   const unsel = () => { sel = null; mark(); setQuery(app, { car: null }); };
-  const open = (v: V) => { sel = v.id; mark(); setQuery(app, { car: String(v.id) }); quick(app, v, unsel); };
+  const open = (v: V) => { sel = v.id; mark(); setQuery(app, { car: String(v.id) }); quick(app, d, v, unsel); };
   function draw() {
     const rs = rows();
     const n = rs.length === d.vehicles.length ? cars(d.vehicles.length) : t(`${num(rs.length)} من ${cars(d.vehicles.length)}`, `${num(rs.length)} of ${cars(d.vehicles.length)}`);
@@ -74,12 +74,14 @@ export function fleetPage(app: App, d: Dashboard) {
   drawFilters(); drawToggle(); draw();
   const pre = Number(qp.get('car'));
   const preV = pre ? d.vehicles.find((v) => v.id === pre) : null;
-  if (preV) queueMicrotask(() => open(preV));
 
-  return shell(app, '#/vehicles', { title: t('الأسطول', 'Fleet'), period: true, head: toggle },
+  const page = shell(app, '#/vehicles', { title: t('الأسطول', 'Fleet'), period: true, head: toggle },
     h('section', { class: 'panel-x lst', 'aria-label': t('السيارات', 'Vehicles') }, filters,
       h('div', { class: 'f-tools' }, h('label', { class: 'f-search' }, icon('Search', { size: 17 }), search), sortEl),
       info, stage));
+  // الملخص يُفتح فوق صفحة معروضة فعلًا، لا أثناء بنائها
+  if (preV) afterCommit(page, () => open(preV));
+  return page;
 }
 
 function list(app: App, rs: V[], hasCost: boolean, hasPO: boolean, open: (v: V) => void, clear: HTMLElement) {
@@ -96,9 +98,9 @@ function list(app: App, rs: V[], hasCost: boolean, hasPO: boolean, open: (v: V) 
           h('span', { class: 'v-num' }, v.code), h('span', { class: 'v-meta' }, h('b', {}, `${v.make} ${v.model}`), h('small', { dir: 'ltr' }, v.plate))),
         h('span', { class: 'v-state' }, h('i', { class: 'dot', 'aria-hidden': 'true' }), h('span', {}, stateLabel(st), v.opStatus !== 'ACTIVE' && v.opStatus !== 'STOPPED' ? h('small', {}, opLabel(v.opStatus)) : null)),
         h('span', { class: 'v-driver' }, v.custody ? [h('b', {}, v.custody.driver), ' ', h('small', {}, custodyLabel(v.custody.status))] : h('span', { class: 'muted' }, t('بلا مندوب', 'No driver'))),
-        h('span', { class: 'v-odo' }, o ? [h('b', {}, `${num(o.value)} ${t('كم', 'km')}`), ' ', h('small', {}, day(o.at))] : h('span', { class: 'muted' }, t('لا قراءة', 'No reading'))),
+        h('span', { class: 'v-odo' }, o ? [h('b', {}, `${num(o.value)} ${t('كم', 'km')}`), ' ', h('small', {}, dayOf(o.at))] : h('span', { class: 'muted' }, t('لا قراءة', 'No reading'))),
         hasCost ? h('span', { class: 'v-cost r', dir: 'ltr' }, h('b', {}, c ? money(c.net) : '—'), h('small', { class: 'm-cur' }, cur())) : null,
-        hasCost && hasPO ? h('span', { class: 'v-po r' }, c && c.perOrder !== null ? [h('small', { class: 'm-cur' }, t('لكل طلب', 'Per order')), h('b', { dir: 'ltr' }, money(c.perOrder)), h('small', {}, t(`${num(c.orders.matched)} طلب`, `${num(c.orders.matched)} orders`))] : h('small', {}, c ? ordersLabel(c.orders.status) : '—')) : null,
+        hasCost && hasPO ? h('span', { class: 'v-po r' }, c && c.perOrder !== null ? [h('small', { class: 'm-cur' }, t('لكل طلب', 'Per order')), h('b', { dir: 'ltr' }, money(c.perOrder)), h('small', {}, orders(c.orders.matched))] : h('small', {}, c ? ordersLabel(c.orders.status) : '—')) : null,
         h('span', { class: 'v-go', 'aria-hidden': 'true' }, icon('ChevronRight', { size: 16, cls: 'flip' })));
     }));
 }
@@ -133,12 +135,12 @@ function fleetMap(rs: V[], open: (v: V) => void, clear: HTMLElement) {
       h('i', { class: 'dot', 'aria-hidden': 'true' }), h('b', {}, v.code));
   });
   return h('figure', { class: 'fmap' },
-    h('figcaption', {}, icon('Info', { size: 16 }), h('span', {}, h('b', {}, t('تتبّع تجريبي — ليس موقعًا حيًا', 'Demo tracking — not a live location')), t('. مخطط توضيحي، آخر تحديث ', '. Schematic only, updated '), dateTime(demoPosition(1).at.toISOString()), '.')),
+    h('figcaption', {}, icon('Info', { size: 16 }), h('span', {}, h('b', {}, t('تتبّع تجريبي — ليس موقعًا حيًا', 'Demo tracking — not a live location')), t('. مخطط توضيحي، آخر تحديث ', '. Schematic only, updated '), dateTime(demoPosition(1).at.toISOString() as Instant), '.')),
     h('div', { class: 'map-canvas' }, base, pins, rs.length ? null : h('div', { class: 'map-empty' }, h('p', {}, t('لا سيارات تطابق الفلتر.', 'No vehicles match the filter.')), clear)));
 }
 
 /* ---------- الملخص الجانبي: نفس ترتيب ملف السيارة مختصرًا، ومنه الملف الكامل ---------- */
-function quick(app: App, v: V, onClose: () => void) {
+function quick(app: App, d: Dashboard, v: V, onClose: () => void) {
   const full = app.views?.find((x) => x.vehicle.id === v.id) ?? null;
   const c = v.cost;
   const openIssues = (full?.issues ?? []).filter((i) => i.stage.kind === 'OPEN' || i.stage.kind === 'WORKING').length;
@@ -150,14 +152,14 @@ function quick(app: App, v: V, onClose: () => void) {
     h('dl', { class: 'fields' },
       row(t('الحالة التشغيلية', 'Operational status'), [h('i', { class: 'dot', 'aria-hidden': 'true' }), ' ', opLabel(v.opStatus)]),
       row(t('المندوب', 'Driver'), v.custody ? [h('b', {}, v.custody.driver), h('small', {}, custodyLabel(v.custody.status))] : t('بلا مندوب', 'No driver'), 'custody'),
-      full?.odometer ? row(t('العداد', 'Odometer'), [`${num(full.odometer.value)} ${t('كم', 'km')}`, h('small', {}, day(full.odometer.at))]) : null,
+      full?.odometer ? row(t('العداد', 'Odometer'), [`${num(full.odometer.value)} ${t('كم', 'km')}`, h('small', {}, dayOf(full.odometer.at))]) : null,
       full?.contract ? row(t('نهاية العقد', 'Contract ends'), day(full.contract.endDate), 'contract') : null,
       full?.issues ? row(t('بلاغات مفتوحة', 'Open issues'), openIssues ? h('b', {}, num(openIssues)) : t('لا يوجد', 'None'), full.issues.length ? 'issues' : undefined) : null),
     c ? h('section', { class: 'q-cost', 'aria-label': t('ملخص التكلفة', 'Cost summary') },
-      h('p', { class: 'q-per' }, t('صافي التكلفة المعتمدة', 'Approved net cost'), ' · ', fmtPeriod(app.period ?? { from: '', to: '' })),
+      h('p', { class: 'q-per' }, t('صافي التكلفة المعتمدة', 'Approved net cost'), ' · ', fmtPeriod(d)),
       h('b', { class: 'q-net' }, h('bdi', { dir: 'ltr' }, money(c.net)), h('small', {}, cur())),
       stack(parts(c)),
-      h('p', { class: 'q-eq' }, c.perOrder !== null ? [t('لكل طلب: ', 'Per order: '), h('b', {}, `${money(c.perOrder)} ${cur()}`), t(` على ${num(c.orders.matched)} طلب`, ` over ${num(c.orders.matched)} orders`), c.orders.through ? t(` حتى ${day(c.orders.through)}`, ` to ${day(c.orders.through)}`) : null] : [t('التكلفة لكل طلب غير متاحة: ', 'Cost per order not available: '), ordersLabel(c.orders.status)]),
+      h('p', { class: 'q-eq' }, c.perOrder !== null ? [t('لكل طلب: ', 'Per order: '), h('b', {}, `${money(c.perOrder)} ${cur()}`), t(` على ${orders(c.orders.matched)}`, ` over ${orders(c.orders.matched)}`), c.orders.through ? t(` حتى ${day(c.orders.through)}`, ` to ${day(c.orders.through)}`) : null] : [t('التكلفة لكل طلب غير متاحة: ', 'Cost per order not available: '), ordersLabel(c.orders.status)]),
       h('a', { class: 'link', href: `${href}?tab=expenses` }, t('ملخص المصاريف', 'Expense summary'))) : null,
     h('a', { class: 'btn primary block q-open', href }, t('فتح الملف الكامل', 'Open full profile')));
   drawer(t(`ملخص السيارة ${v.code}`, `Vehicle ${v.code} summary`), body, onClose);

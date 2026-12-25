@@ -1,8 +1,9 @@
 import type { Accident, AccidentRow, DocStatus, DocVersion, DriverHome, FileRef, Integrations, Paged, DocRow, VehicleDocs, VehicleView } from '../api.js';
 import { ApiError } from '../api.js';
 import { h, icon, type Child } from '../dom.js';
-import { cur, dateTime, day, money, num, t, tl } from '../i18n.js';
+import { cur, dateTime, day, dayOf, daysAgo, daysLeft, money, normDigits, num, t, tl } from '../i18n.js';
 import { accidentStatus, custodyLabel, docStatus, docType, expenseStatus, providerLabel } from '../labels.js';
+import { filesProblem, limitsText } from '../limits.js';
 import { can, needsServer, shell, toast, type App } from '../shell.js';
 import { empty } from './common.js';
 
@@ -28,7 +29,7 @@ function filters(app: App, path: string, label: string, items: { v: string | nul
 }
 function search(app: App, path: string, ph: string) {
   const input = h('input', { type: 'search', name: 'q', value: app.query.get('q') ?? '', placeholder: ph, 'aria-label': ph }) as HTMLInputElement;
-  return h('form', { class: 'f-tools', role: 'search', onsubmit: (e: Event) => { e.preventDefault(); setQ(app, path, { q: input.value.trim() || null }); } }, h('label', { class: 'f-search' }, icon('Search', { size: 17 }), input));
+  return h('form', { class: 'f-tools', role: 'search', onsubmit: (e: Event) => { e.preventDefault(); setQ(app, path, { q: normDigits(input.value).trim() || null }); } }, h('label', { class: 'f-search' }, icon('Search', { size: 17 }), input));
 }
 function pager(app: App, path: string, p: Paged<unknown>) {
   if (p.pages <= 1) return null;
@@ -50,12 +51,12 @@ function files(app: App, list: FileRef[]) {
     } catch (e) { toast(errText(e), 'bad'); }
   } }, h('bdi', {}, f.name)), ' ', h('small', { dir: 'ltr' }, h('bdi', { dir: 'ltr' }, `${num(Math.max(1, Math.round(f.size / 1024)))} KB`)))));
 }
-/** زر إرسال يمنع الضغط المزدوج ويعرض خطأ الخادم عند النموذج نفسه */
+/** زر إرسال يمنع الضغط المزدوج ويعرض خطأ الخادم عند النموذج نفسه. بعد النجاح يبقى مقفلًا: الصفحة تُحمَّل من جديد، وضغطة أخرى تكرر الحفظ. */
 async function send(form: HTMLElement, err: HTMLElement, fn: () => Promise<void>) {
   const btn = form.querySelector('button[type=submit]') as HTMLButtonElement;
   if (btn.disabled) return;
   btn.disabled = true; err.textContent = '';
-  try { await fn(); } catch (e) { err.textContent = errText(e); } finally { btn.disabled = false; }
+  try { await fn(); } catch (e) { err.textContent = errText(e); btn.disabled = false; }
 }
 
 /* ---------- الحوادث ---------- */
@@ -117,7 +118,7 @@ export function accidentPage(app: App, a: Accident) {
             if ((sel.value === 'CLOSED' || a.status === 'CLOSED') && note.value.trim().length < 3) { err.textContent = t('اكتب السبب في الملاحظة.', 'Write the reason in the note.'); note.focus(); return; }
             err.textContent = '';
             if (app.isDemo) return toast(needsServer());
-            void send(e.target as HTMLElement, err, async () => { await app.backend.accidentStatus(a.id, sel.value, note.value); toast(t('حُدّثت الحالة.', 'Status updated.'), 'ok'); app.rerender(); });
+            void send(e.target as HTMLElement, err, async () => { await app.backend.accidentStatus(a.id, sel.value, note.value); toast(t('حُدّثت الحالة.', 'Status updated.'), 'ok'); app.invalidate(); app.rerender(); });
           } }, h('div', { class: 'fld' }, h('label', { class: 'lbl', for: 'ac-st' }, t('الحالة الجديدة', 'New status')), sel), h('div', { class: 'fld' }, h('label', { class: 'lbl', for: 'ac-note' }, t('ملاحظة', 'Note')), note, err),
             h('button', { type: 'submit', class: 'btn primary' }, t('تحديث', 'Update')))) : null,
         h('section', { class: 'panel-x', 'aria-labelledby': 'ac-f' }, h('div', { class: 'px-h' }, h('h2', { id: 'ac-f' }, t('المتابعة والإصلاح', 'Follow-up and repair'))),
@@ -129,11 +130,11 @@ export function accidentPage(app: App, a: Accident) {
 }
 
 /* ---------- الوثائق ---------- */
-function expiry(d: { expiryDate: string | null; expiryCalendar: string | null; expiryInput: string | null; daysLeft: number | null }): Child {
+function expiry(d: Pick<DocRow, 'expiryDate' | 'expiryCalendar' | 'expiryInput' | 'daysLeft'>): Child {
   if (!d.expiryDate) return h('span', { class: 'muted' }, t('غير مسجّل', 'Not recorded'));
   const n = d.daysLeft;
   return [day(d.expiryDate), d.expiryCalendar === 'HIJRI' ? h('small', {}, t(`أُدخل هجريًا ${d.expiryInput}`, `Entered as Hijri ${d.expiryInput}`)) : null,
-    n === null ? null : h('small', {}, n === 0 ? t('تنتهي اليوم', 'Expires today') : n < 0 ? t(`انتهت قبل ${num(-n)} يوم`, `Expired ${num(-n)} days ago`) : t(`باقي ${num(n)} يوم`, `${num(n)} days left`))];
+    n === null ? null : h('small', {}, n === 0 ? t('تنتهي اليوم', 'Expires today') : n < 0 ? t(`انتهت قبل ${daysAgo(-n)}`, `Expired ${daysAgo(-n)} ago`) : daysLeft(n))];
 }
 const NOTE = () => t('الحالة من التاريخ المسجّل في المنصة، وليست تحققًا رسميًا. ورفع نسخة جديدة لا يجدد الوثيقة لدى الجهة.', 'Status comes from the date recorded here, not an official check. Uploading a new version does not renew the document with the issuer.');
 
@@ -156,7 +157,7 @@ export function documentsPage(app: App, p: Paged<DocRow> & { counts: Record<DocS
 /** تبويب الوثائق في ملف السيارة: بطاقة لكل نوع، والنسخ السابقة محفوظة تحتها */
 export function documentsTab(app: App, v: VehicleView, docs: VehicleDocs) {
   const info = (d: DocVersion) => h('dl', { class: 'fields' }, row(t('الانتهاء', 'Expiry'), expiry(d)), d.issueDate ? row(t('الإصدار', 'Issued'), day(d.issueDate)) : null, d.number ? row(t('الرقم', 'Number'), h('bdi', {}, d.number)) : null, d.issuer ? row(t('الجهة', 'Issuer'), h('bdi', {}, d.issuer)) : null, d.notes ? row(t('ملاحظات', 'Notes'), h('bdi', {}, d.notes)) : null,
-    row(t('الملف', 'File'), files(app, d.files)), row(t('رفعها', 'Uploaded by'), [h('bdi', {}, d.uploader), ' · ', day(d.uploadedAt)]));
+    row(t('الملف', 'File'), files(app, d.files)), row(t('رفعها', 'Uploaded by'), [h('bdi', {}, d.uploader), ' · ', dayOf(d.uploadedAt)]));
   return h('div', { class: 'fo-tab' }, h('p', { class: 'fo-note' }, NOTE()), h('div', { class: 'fo-cards' }, docs.types.map(({ type, current, history }) => {
     const st = current?.status ?? 'MISSING';
     return h('section', { class: 'panel-x', 'data-doc': type }, h('div', { class: 'px-h' }, h('h2', {}, docType(type)), badge(docStatus(st), docTone[st])),
@@ -175,11 +176,14 @@ function docForm(app: App, vehicleId: number, type: string) {
   return h('form', { class: 'fo-form', novalidate: true, onsubmit: (e: Event) => {
     e.preventDefault();
     if (!file.files?.length) { err.textContent = t('اختر الملف أولًا.', 'Choose the file first.'); return; }
-    err.textContent = '';
+    err.textContent = filesProblem(file.files);
+    if (err.textContent) return;
     if (app.isDemo) return toast(needsServer());
-    const f = new FormData(e.target as HTMLFormElement); f.set('vehicleId', String(vehicleId)); f.set('type', type);
-    void send(e.target as HTMLElement, err, async () => { await app.backend.uploadDocument(f); toast(t('رُفعت الوثيقة.', 'Document uploaded.'), 'ok'); app.rerender(); });
-  } }, h('div', { class: 'fld' }, h('label', { class: 'lbl', for: id('f') }, t('الملف', 'File')), file, h('small', {}, t('PDF أو JPG أو PNG، حتى 8 ميجابايت للملف.', 'PDF, JPG or PNG, up to 8 MB each.'))),
+    const f = new FormData(e.target as HTMLFormElement);
+    for (const k of ['expiryDate', 'issueDate']) f.set(k, normDigits(String(f.get(k) ?? '')).trim());
+    f.set('vehicleId', String(vehicleId)); f.set('type', type);
+    void send(e.target as HTMLElement, err, async () => { await app.backend.uploadDocument(f); toast(t('رُفعت الوثيقة.', 'Document uploaded.'), 'ok'); app.invalidate(); app.rerender(); });
+  } }, h('div', { class: 'fld' }, h('label', { class: 'lbl', for: id('f') }, t('الملف', 'File')), file, h('small', {}, t('PDF أو JPG أو PNG. ', 'PDF, JPG or PNG. ') + limitsText())),
     date('expiry', t('تاريخ الانتهاء (إن وجد)', 'Expiry date (if any)')), date('issue', t('تاريخ الإصدار (إن وجد)', 'Issue date (if any)')), text('number', t('رقم الوثيقة (إن وجد)', 'Document no. (if any)')), text('issuer', t('الجهة المصدرة (إن وجدت)', 'Issuer (if any)')), err,
     h('button', { type: 'submit', class: 'btn primary' }, t('رفع', 'Upload')));
 }
@@ -203,7 +207,7 @@ export function driverAccidentsPage(app: App, p: Paged<AccidentRow>, home: Drive
     home.custody?.status === 'ACTIVE' ? h('a', { class: 'btn primary block d-act', href: '#/driver/accidents/new' }, icon('TriangleAlert', { size: 18 }), t('تسجيل حادث', 'Report an accident')) : null,
     h('section', { class: 'panel-x lst', 'aria-label': t('حوادثي', 'My accidents') }, p.items.length ? h('ul', { class: 'fo-list' }, p.items.map((a) => h('li', {},
       h('div', { class: 'fo-main' }, h('a', { class: 'iss-car', href: `#/driver/accidents/${a.id}` }, t('حادث ', 'Accident '), h('bdi', {}, `#${a.number}`)), h('p', {}, h('bdi', {}, a.place))),
-      h('div', { class: 'fo-side' }, badge(accidentStatus(a.status), accTone[a.status]), h('small', {}, day(a.occurredAt)))))) : empty(t('لم تسجّل أي حادث.', 'You have not reported any accident.')))));
+      h('div', { class: 'fo-side' }, badge(accidentStatus(a.status), accTone[a.status]), h('small', {}, dayOf(a.occurredAt)))))) : empty(t('لم تسجّل أي حادث.', 'You have not reported any accident.')))));
 }
 export function driverAccidentPage(app: App, a: Accident) {
   return shell(app, '#/driver/accidents', { title: t(`حادث #${a.number}`, `Accident #${a.number}`), back: { href: '#/driver/accidents', label: t('حوادثي', 'My accidents') } }, h('div', { class: 'driver-wrap' },
@@ -211,28 +215,32 @@ export function driverAccidentPage(app: App, a: Accident) {
       h('dl', { class: 'fields' }, row(t('الوقت', 'Time'), dateTime(a.occurredAt)), row(t('المكان', 'Place'), h('bdi', {}, a.place)), row(t('الملفات', 'Files'), files(app, a.files)))),
     h('section', { class: 'panel-x' }, h('div', { class: 'px-h' }, h('h2', {}, t('المتابعة', 'Follow-up'))), timeline(a))));
 }
+/** randomUUID لا توجد إلا في سياق آمن (https أو localhost)؛ البديل عشوائية المصدر نفسه */
+const uuid = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 export function driverAccidentNewPage(app: App, d: DriverHome) {
   const c = d.custody, back = { href: '#/driver/accidents', label: t('حوادثي', 'My accidents') };
   if (c?.status !== 'ACTIVE') return shell(app, '#/driver/accidents', { title: t('تسجيل حادث', 'Report an accident'), back }, h('section', { class: 'panel-x' }, empty(c ? t(`حالة العهدة: ${custodyLabel(c.status)}. التسجيل متاح لسيارة بعهدتك.`, `Custody: ${custodyLabel(c.status)}. You can report for a car in your custody.`) : t('لا توجد سيارة بعهدتك الآن.', 'No car in your custody right now.'), 'CarFront')));
   const err = h('p', { class: 'ferr', role: 'alert', id: 'na-err' });
   const now = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 16); // توقيت الرياض
-  const key = crypto.randomUUID(); // يمنع تكرار الحادث عند إعادة الإرسال
-  const fld = (id: string, label: string, el: HTMLElement) => h('div', { class: 'fld' }, h('label', { class: 'lbl', for: id }, label), el);
+  const key = uuid(); // يمنع تكرار الحادث عند إعادة الإرسال
+  const fld = (id: string, label: string, ...el: Child[]) => h('div', { class: 'fld' }, h('label', { class: 'lbl', for: id }, label), el);
+  const files = h('input', { id: 'na-f', type: 'file', name: 'files', accept: 'image/jpeg,image/png,image/webp,application/pdf', multiple: true, 'aria-describedby': 'na-err' }) as HTMLInputElement;
   return shell(app, '#/driver/accidents', { title: t('تسجيل حادث', 'Report an accident'), sub: t(`السيارة ${c.vehicle.code}`, `Vehicle ${c.vehicle.code}`), back }, h('div', { class: 'driver-wrap' },
     h('p', { class: 'fo-warn' }, t('سلامتك أولًا. هذا تسجيل داخلي للشركة، ولا يغني عن إبلاغ الجهات المختصة.', 'Your safety first. This is an internal company record and does not replace notifying the authorities.')),
     h('form', { class: 'panel-x report-form', novalidate: true, onsubmit: (e: Event) => {
       e.preventDefault();
       const f = new FormData(e.target as HTMLFormElement), v = (k: string) => String(f.get(k) ?? '').trim();
       if (!v('occurredAt') || !v('place') || v('description').length < 5) { err.textContent = t('اكتب الوقت والمكان ووصفًا قصيرًا.', 'Enter the time, place and a short description.'); return; }
-      err.textContent = '';
+      err.textContent = filesProblem(files.files);
+      if (err.textContent) return;
       if (app.isDemo) return toast(needsServer());
       f.set('clientKey', key);
-      void send(e.target as HTMLElement, err, async () => { const a = await app.backend.newAccident(f); toast(t('وصل الحادث للمسؤول.', 'Your report reached the manager.'), 'ok'); app.go(`#/driver/accidents/${a.id}`); });
+      void send(e.target as HTMLElement, err, async () => { const a = await app.backend.newAccident(f); toast(t('وصل الحادث للمسؤول.', 'Your report reached the manager.'), 'ok'); app.invalidate(); app.go(`#/driver/accidents/${a.id}`); });
     } },
       fld('na-at', t('متى حصل؟', 'When?'), h('input', { id: 'na-at', type: 'datetime-local', name: 'occurredAt', value: now, max: now })),
       fld('na-pl', t('أين؟', 'Where?'), h('input', { id: 'na-pl', name: 'place', maxlength: 300, autocomplete: 'off' })),
       fld('na-de', t('ماذا حدث؟', 'What happened?'), h('textarea', { id: 'na-de', name: 'description', rows: 3, maxlength: 2000 })),
-      fld('na-f', t('صور أو مستندات (اختياري)', 'Photos or documents (optional)'), h('input', { id: 'na-f', type: 'file', name: 'files', accept: 'image/jpeg,image/png,image/webp,application/pdf', multiple: true })),
+      fld('na-f', t('صور أو مستندات (اختياري)', 'Photos or documents (optional)'), files, h('small', {}, limitsText())),
       h('label', { class: 'switch', for: 'na-u' }, h('input', { type: 'checkbox', id: 'na-u', name: 'unusable' }), h('span', { class: 'track', 'aria-hidden': 'true' }), h('span', {}, t('السيارة لا تصلح للاستخدام الآن', 'The car cannot be used right now'))),
       err, h('button', { type: 'submit', class: 'btn primary block' }, t('إرسال', 'Send')),
       app.isDemo ? h('p', { class: 'demo-note' }, icon('Lock', { size: 15 }), t('في هذه النسخة لا يُرسل الحادث؛ يحتاج النسخة المتصلة.', 'In this version nothing is sent; it needs the connected version.')) : null)));
