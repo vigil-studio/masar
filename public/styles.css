@@ -749,9 +749,9 @@ html[dir='rtl'] .switch input:checked + .track::after { transform: translateX(-1
   .ct-rent { text-align: end; }
   .ct-cars { grid-column: 1 / -1; }
   .num-link { min-inline-size: 48px; block-size: 40px; }
-  .issue-list li, .issue-list.with-car li { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; padding: 14px 16px; }
+  .issue-list li, .issue-list.with-car li { grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; padding: 14px 16px; }
   .iss-main { grid-column: 1 / -1; grid-row: 2; }
-  .iss-meta { display: flex; gap: 12px; }
+  .iss-meta { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 12px; } .iss-car { white-space: nowrap; }
   /* المصاريف لكل سيارة: الاسم والصافي، ثم التركيب مكتوبًا */
   .xt thead, .xt td.r:not(.net) { display: none; }
   .xt tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 14px 16px; border-top: 1px solid var(--line); }
